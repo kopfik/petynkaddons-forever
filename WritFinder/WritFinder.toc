@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: Writ Finder
+## Notes: Finds the cheapest Craftsman's Writs on the auction house together with the item each one asks for. Writs button on the auction house, /writs opens the list.
+## Version: 0.1
+## SavedVariables: WritFinderDB
+
+WritFinder.lua
