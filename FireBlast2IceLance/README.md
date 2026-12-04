@@ -4,7 +4,7 @@
 
 FireBlast2IceLance is a tiny World of Warcraft addon for the Forever client. It does one thing: it changes a picture.
 
-![The Cooldown Manager with the Ice Lance icon in place of Fire Blast](docs/screenshot.png)
+![The Cooldown Manager with the Ice Lance icon in place of Fire Blast](../docs/FireBlast2IceLance/screenshot.png)
 
 ---
 
