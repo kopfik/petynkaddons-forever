@@ -1740,7 +1740,7 @@ end)
 -- The version is "## Version" in BuffChecker.toc: raise it with every release.
 ---------------------------------------------------------------------------
 local VERSION_PREFIX = "BuffChecker"
-local REPO_URL = "https://github.com/kopfik/buffchecker-forever"
+local REPO_URL = "https://github.com/kopfik/petynkaddons-forever"
 local MY_VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON, "Version")) or "0"
 local toldNewer      -- the newer version was already told in this session
 local lastSameHeard = {} -- channel -> when someone there last told the same version as ours (then we need not tell it)

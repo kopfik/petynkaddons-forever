@@ -1142,7 +1142,7 @@ end
 do
 	local ADDON_NAME, TITLE = "CustomCounter", "Custom Counter"
 	local PREFIX = "CustomCounter"  -- addon message prefix (at most 16 characters)
-	local REPO_URL = "https://github.com/kopfik/customcounter-forever"
+	local REPO_URL = "https://github.com/kopfik/petynkaddons-forever"
 	local MY_VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version")) or "0"
 	local toldNewer          -- the newer version was already told in this session
 	local lastSameHeard = {} -- channel -> when someone there last told the same version as ours (then we need not tell it)

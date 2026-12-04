@@ -59,7 +59,7 @@ What Buff Checker is **not**:
 
 ## Install
 
-1. Download this repository (on the web page: Code / Download ZIP, then unpack it).
+1. Download the [Petynk Addons](https://github.com/kopfik/petynkaddons-forever) repository (on the web page: Code / Download ZIP, then unpack it). This addon is one of its folders.
 2. Copy the folder `BuffChecker` (the one with `BuffChecker.toc` inside) into `World of Warcraft/_forever_/Interface/AddOns/`.
 3. Start the game, or type `/reload` if it is already running.
 4. On the character screen, under **AddOns**, check that Buff Checker is enabled.
@@ -228,7 +228,7 @@ Using a different oil? Drop it on the L slot of the oil line. The counter in the
 When someone in your guild or in your group has a newer Buff Checker than you, you get one line in the chat, once per session:
 
 ```
-Buff Checker: a newer version 1.2 is out (you have 1.1). Download it from https://github.com/kopfik/buffchecker-forever
+Buff Checker: a newer version 1.2 is out (you have 1.1). Download it from https://github.com/kopfik/petynkaddons-forever
 ```
 
 How it works: after login, Buff Checker tells its version number to the other Buff Checkers in your guild, and when you join a group also to those in it (party, raid), in a hidden addon message (players do not see these in the chat). Whoever has a newer one tells it back. Nothing is downloaded or installed by itself, the game does not let addons do that. You update the same way as you installed it.

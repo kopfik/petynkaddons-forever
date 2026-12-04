@@ -50,7 +50,7 @@ It looks and works like its sibling addon Kill Counter, which counts kills inste
 
 ## Install
 
-1. Download this repository (on the web page: Code / Download ZIP, then unpack it).
+1. Download the [Petynk Addons](https://github.com/kopfik/petynkaddons-forever) repository (on the web page: Code / Download ZIP, then unpack it). This addon is one of its folders.
 2. Copy the folder `CustomCounter` (the one with `CustomCounter.toc` inside) into `World of Warcraft/_forever_/Interface/AddOns/`.
 3. Start the game, or log out to the character select screen and back in.
 4. On the character screen, under **AddOns**, check that Custom Counter is enabled.
@@ -167,7 +167,7 @@ All of them work from a macro.
 When someone in your guild or in your group has a newer Custom Counter than you, you get one line in the chat, once per session:
 
 ```
-Custom Counter: a newer version 0.3 is out (you have 0.2). Download it from https://github.com/kopfik/customcounter-forever
+Custom Counter: a newer version 0.3 is out (you have 0.2). Download it from https://github.com/kopfik/petynkaddons-forever
 ```
 
 How it works: after login, Custom Counter tells its version number to the other copies of Custom Counter in your guild, and when you join a group also to those in it (party, raid), in a hidden addon message (players do not see these in the chat). Whoever has a newer one tells it back. Nothing is downloaded or installed by itself, the game does not let addons do that. You update the same way as you installed it.

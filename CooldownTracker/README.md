@@ -36,7 +36,7 @@ It looks and works like its sibling addons Kill Counter and Custom Counter.
 
 ## Install
 
-1. Download this repository.
+1. Download the [Petynk Addons](https://github.com/kopfik/petynkaddons-forever) repository (on the web page: Code / Download ZIP, then unpack it). This addon is one of its folders.
 2. Copy the folder `CooldownTracker` into `World of Warcraft/_forever_/Interface/AddOns/`.
 3. Start the game, or log out to the character select screen and back in.
 
@@ -67,7 +67,7 @@ The time of another character is the one it saved when it was last online. A coo
 When someone in your guild or in your group has a newer Cooldown Tracker than you, you get one line in the chat, once per session:
 
 ```
-Cooldown Tracker: a newer version 0.2 is out (you have 0.1). Download it from https://github.com/kopfik/cooldowntracker-forever
+Cooldown Tracker: a newer version 0.2 is out (you have 0.1). Download it from https://github.com/kopfik/petynkaddons-forever
 ```
 
 How it works: after login, Cooldown Tracker tells its version number to the other copies of Cooldown Tracker in your guild, and when you join a group also to those in it (party, raid), in a hidden addon message (players do not see these in the chat). Whoever has a newer one tells it back. Nothing is downloaded or installed by itself, the game does not let addons do that. You update the same way as you installed it.

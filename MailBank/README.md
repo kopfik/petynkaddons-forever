@@ -49,7 +49,7 @@ What Mail Bank is **not**:
 
 ## Install
 
-1. Download this repository (on the web page: Code / Download ZIP, then unpack it).
+1. Download the [Petynk Addons](https://github.com/kopfik/petynkaddons-forever) repository (on the web page: Code / Download ZIP, then unpack it). This addon is one of its folders.
 2. Copy the folder `MailBank` (the one with `MailBank.toc` inside) into `World of Warcraft/_forever_/Interface/AddOns/`.
 3. Start the game.
 4. On the character screen, under **AddOns**, check that Mail Bank is enabled.
@@ -125,7 +125,7 @@ Mail Bank works without any other addon. If you use the bag addon [Baganator](ht
 When someone in your guild or in your group has a newer Mail Bank than you, you get one line in the chat, once per session:
 
 ```
-Mail Bank: a newer version 1.2 is out (you have 1.1). Download it from https://github.com/kopfik/mailbank-forever
+Mail Bank: a newer version 1.2 is out (you have 1.1). Download it from https://github.com/kopfik/petynkaddons-forever
 ```
 
 How it works: after login, Mail Bank tells its version number to the other copies of Mail Bank in your guild, and when you join a group also to those in it (party, raid), in a hidden addon message (players do not see these in the chat). Whoever has a newer one tells it back. Nothing is downloaded or installed by itself, the game does not let addons do that. You update the same way as you installed it.

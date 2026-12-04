@@ -34,7 +34,7 @@ This addon puts the **Ice Lance picture** on that icon. The cooldown is the same
 
 ## Install
 
-1. Download this repository (on the web page: Code / Download ZIP, then unpack it).
+1. Download the [Petynk Addons](https://github.com/kopfik/petynkaddons-forever) repository (on the web page: Code / Download ZIP, then unpack it). This addon is one of its folders.
 2. Copy the folder `FireBlast2IceLance` (the one with `FireBlast2IceLance.toc` inside) into `World of Warcraft/_forever_/Interface/AddOns/`.
 3. Start the game. A new addon folder is not found by `/reload`, the game has to be started again.
 4. On the character screen, under **AddOns**, check that FireBlast2IceLance is enabled.
@@ -57,7 +57,7 @@ On the left is the spell as the Cooldown Manager shows it, on the right the spel
 When someone in your guild or in your group has a newer FireBlast2IceLance than you, you get one line in the chat, once per session:
 
 ```
-FireBlast2IceLance: a newer version 0.3 is out (you have 0.2). Download it from https://github.com/kopfik/fireblast2icelance-forever
+FireBlast2IceLance: a newer version 0.3 is out (you have 0.2). Download it from https://github.com/kopfik/petynkaddons-forever
 ```
 
 How it works: after login, FireBlast2IceLance tells its version number to the other copies of FireBlast2IceLance in your guild, and when you join a group also to those in it (party, raid), in a hidden addon message (players do not see these in the chat). Whoever has a newer one tells it back. Nothing is downloaded or installed by itself, the game does not let addons do that. You update the same way as you installed it.
