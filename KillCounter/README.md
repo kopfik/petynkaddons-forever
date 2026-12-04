@@ -9,7 +9,7 @@ Ravasaur
   - 13,204/15,000 (88%)
 ```
 
-![Kill Counter: the counts on the screen (left, Compact) and the /kc list](docs/screenshot.png)
+![Kill Counter: the counts on the screen (left, Compact) and the /kc list](../docs/KillCounter/screenshot.png)
 
 ---
 
