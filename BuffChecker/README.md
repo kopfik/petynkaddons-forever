@@ -6,7 +6,7 @@ Buff Checker is a World of Warcraft addon for the Forever client. It gives you a
 
 So instead of checking your buffs before every pull, you just look at the bar: if it is empty, you are ready.
 
-![Buff Checker: the bar with missing buffs (left) and the settings window](docs/screenshot.png)
+![Buff Checker: the bar with missing buffs (left) and the settings window](../docs/BuffChecker/screenshot.png)
 
 ---
 
