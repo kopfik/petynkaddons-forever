@@ -160,20 +160,23 @@ end
 -- empty crates and materials you have (Syndicator knows the bags, bank and mail of all your
 -- characters): name -> count, filled anew with each refresh of the list
 local owned, ownedMats = {}, {}
+
+-- how many of an item all your characters have (0 without Syndicator)
+local function Count(itemID)
+	local api = Syndicator and Syndicator.API
+	if not (itemID and api and api.GetInventoryInfoByItemID) or (api.IsReady and not api.IsReady()) then return 0 end
+	local ok, info = pcall(api.GetInventoryInfoByItemID, itemID, true, true)
+	local n = 0
+	if ok and type(info) == "table" then
+		for _, ch in ipairs(info.characters or {}) do n = n + (ch.bags or 0) + (ch.bank or 0) + (ch.mail or 0) end
+		n = n + (type(info.warband) == "table" and tonumber(info.warband[1]) or 0)
+	end
+	return n
+end
+
 local function UpdateOwned()
 	wipe(owned)
 	wipe(ownedMats)
-	local api = Syndicator and Syndicator.API
-	if not (api and api.GetInventoryInfoByItemID) or (api.IsReady and not api.IsReady()) then return end
-	local function Count(itemID)
-		local ok, info = pcall(api.GetInventoryInfoByItemID, itemID, true, true)
-		local n = 0
-		if ok and type(info) == "table" then
-			for _, ch in ipairs(info.characters or {}) do n = n + (ch.bags or 0) + (ch.bank or 0) + (ch.mail or 0) end
-			n = n + (type(info.warband) == "table" and tonumber(info.warband[1]) or 0)
-		end
-		return n
-	end
 	for _, c in ipairs(CRATES) do
 		local n = Count(c.id)
 		if n > 0 then owned[c.name] = n end
@@ -207,6 +210,13 @@ local function CheapestBundle(c)
 end
 
 -- the price of an empty crate: nothing when you have one already (then it is not bought)
+-- the bundle used for a crate: the one picked with a right click, otherwise the cheapest
+local function ChosenBundle(c)
+	local pick = WritFinderDB.bundlePick[c.name]
+	if pick and c.bundles[pick] then return BundlePrice(c.bundles[pick]), pick end
+	return CheapestBundle(c)
+end
+
 local function CratePrice(c)
 	if owned[c.name] and not WritFinderDB.ownedAtAH then return 0 end
 	local cp = WritFinderDB.crates[c.name]
@@ -215,7 +225,7 @@ end
 
 -- one crate filled and turned in: empty crate + the cheapest bundle - the money it gives back
 local function CrateNet(c)
-	local crate, bundle = CratePrice(c), CheapestBundle(c)
+	local crate, bundle = CratePrice(c), ChosenBundle(c)
 	if not (crate and bundle) then return nil end
 	return crate + bundle - CrateCash(c)
 end
@@ -588,6 +598,18 @@ questWatch:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
 		local item = WritItem(title)
 		if not item then LearnCrate(title, arg3) end
 		if item then
+			-- where it was delivered: the NPC you talk to and the zone
+			local npc = UnitName("npc")
+			local zone = GetZoneText and GetZoneText()
+			if npc and not Secret(npc) and zone and not Secret(zone) then
+				local place = { npc = npc, zone = zone }
+				local mapID = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+				local pos = mapID and C_Map.GetPlayerMapPosition(mapID, "player")
+				if pos and not Secret(pos.x) then
+					place.x, place.y = math.floor(pos.x * 1000 + 0.5) / 10, math.floor(pos.y * 1000 + 0.5) / 10
+				end
+				WritFinderDB.delivery[item] = place
+			end
 			turnedIn = { item = item, at = GetTime() }
 			Learn()
 			C_Timer.After(1, RefreshList) -- the writ is now done today
@@ -772,6 +794,7 @@ local function Header(parent, set, x, width, key, text, tip, right)
 	h.arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
 	h.arrow:SetSize(9, 8) -- placed next to the text by RefreshList
 	h:SetScript("OnClick", function()
+		if set.onSort then set.onSort() end
 		if (WritFinderDB[set.byField] or set.default) == key then
 			WritFinderDB[set.descField] = not WritFinderDB[set.descField] or nil
 		else
@@ -1051,7 +1074,9 @@ crateView:SetAllPoints()
 crateView:Hide()
 
 local CC_TIER, CC_NAME, CC_CRATE, CC_BUNDLE, CC_BPRICE, CC_NET, CC_PER = 4, 118, 272, 364, 488, 570, 652
-local crateHeaders = { byField = "crateSortBy", descField = "crateSortDesc", default = "per" }
+local crateFrozen, crateOrder = false, {} -- after picking a bundle: keep the order of the lines (crate -> position)
+local crateHeaders = { byField = "crateSortBy", descField = "crateSortDesc", default = "per",
+	onSort = function() crateFrozen = false end } -- a click on a header sorts again
 Header(crateView, crateHeaders, CC_TIER, 110, "tier", "tier (Favor)", "The crate's tier, and the Merchant's Favor a filled one gives. Grey: an estimate, not seen at a turn-in yet.")
 Header(crateView, crateHeaders, CC_NAME, 150, "name", "crate", "White crates take raw materials, green ones crafted goods. Click a name: search the auction house for the crate.")
 Header(crateView, crateHeaders, CC_CRATE, 78, "crate", "crate", "The cheapest empty crate on the auction house.", true)
@@ -1075,6 +1100,17 @@ mineBox:SetScript("OnClick", function(self)
 end)
 ButtonTip(mineBox, "Mine free", "On: crates and materials you have (Syndicator: bags, bank and mail of your characters) cost nothing - what is worth filling from your bags. Off: all at the auction house price - what you could sell them for instead.")
 
+-- back to the cheapest bundle in every crate
+local resetPicks = CreateFrame("Button", nil, crateView, "UIPanelButtonTemplate")
+resetPicks:SetSize(84, 20)
+resetPicks:SetPoint("LEFT", mineBox.text, "RIGHT", 8, 0)
+resetPicks:SetText("Reset picks")
+resetPicks:SetScript("OnClick", function()
+	wipe(WritFinderDB.bundlePick)
+	RefreshList()
+end)
+ButtonTip(resetPicks, "Reset picks", "Every crate uses its cheapest bundle again (forgets the bundles picked with a right click).")
+
 local crateScroll = CreateFrame("ScrollFrame", "WritFinderCrateScroll", crateView, "UIPanelScrollFrameTemplate")
 crateScroll:SetPoint("TOPLEFT", 10, -76)
 crateScroll:SetPoint("BOTTOMRIGHT", -32, 34)
@@ -1083,6 +1119,31 @@ crateContent:SetSize(730, 10)
 crateScroll:SetScrollChild(crateContent)
 
 local crateRows = {}
+
+-- a temporary shopping list in Auctionator
+local function ShoppingList(terms)
+	local api = Auctionator and Auctionator.API and Auctionator.API.v1
+	if not (api and api.MultiSearchAdvanced) then SetStatus("This needs Auctionator.") return end
+	if not ahOpen() then SetStatus("Open the auction house first.") return end
+	if #terms == 0 then SetStatus("You have all of it already.") return end
+	local ok = pcall(api.MultiSearchAdvanced, "Writ Finder", terms)
+	if not ok then SetStatus("Auctionator did not take the search.") end
+end
+
+-- crates missing to use all your material of the chosen bundle, and material missing to fill
+-- all your crates (counted from what you have, whether Mine free is on or not)
+local function MissingCrates(c)
+	local _, i = ChosenBundle(c)
+	local b = i and c.bundles[i]
+	if not b then return 0 end
+	return math.max(0, math.floor((ownedMats[b[2]] or 0) / b[1]) - (owned[c.name] or 0)), b
+end
+local function MissingMaterial(c)
+	local _, i = ChosenBundle(c)
+	local b = i and c.bundles[i]
+	if not b then return 0 end
+	return math.max(0, (owned[c.name] or 0) * b[1] - (ownedMats[b[2]] or 0)), b
+end
 
 local function TextCell(row, x, width, right, onEnter, onClick)
 	local cell = CreateFrame("Button", nil, row)
@@ -1094,7 +1155,8 @@ local function TextCell(row, x, width, right, onEnter, onClick)
 	cell.text:SetWordWrap(false)
 	if onClick then
 		cell:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-		cell:SetScript("OnClick", function() if row.crate then onClick(row.crate) end end)
+		cell:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+		cell:SetScript("OnClick", function(self, button) if row.crate then onClick(row.crate, button) end end)
 	end
 	if onEnter then
 		cell:SetScript("OnEnter", function(self)
@@ -1130,11 +1192,23 @@ local function MakeCrateRow(i)
 				WritFinderDB.ownedAtAH and "Counted at its auction house price (Mine free is off)." or "Counted as free: you do not buy it."), 1, 0.82, 0, true)
 		end
 		GameTooltip:AddDoubleLine(("%d on the auction house"):format(cp and cp.qty or 0), cp and cp.price and Money(cp.price) or "", 1, 1, 1, 1, 1, 1)
+		local missing, b = MissingCrates(c)
+		if b and missing > 0 then
+			GameTooltip:AddLine(("Your %s fills %d more crates than you have."):format(b[2], missing), 0.2, 1, 0.2, true)
+		end
 		GameTooltip:AddLine("Click: search for it in the auction house", 0.6, 0.6, 0.6)
-	end, function(c) SearchInAH(CRATE_PREFIX .. c.name) end)
+		GameTooltip:AddLine("Shift + click: buy the crates missing to use all your material of the chosen bundle (Auctionator)", 0.6, 0.6, 0.6, true)
+	end, function(c)
+		if IsShiftKeyDown() then
+			local missing = MissingCrates(c)
+			ShoppingList(missing > 0 and { { searchString = CRATE_PREFIX .. c.name, isExact = true, quantity = missing } } or {})
+		else
+			SearchInAH(CRATE_PREFIX .. c.name)
+		end
+	end)
 	row.bundle = TextCell(row, CC_BUNDLE, 120, false, function(c)
 		GameTooltip:AddLine("Bundles (one fills the crate)")
-		local _, bestI = CheapestBundle(c)
+		local _, bestI = ChosenBundle(c)
 		for i, b in ipairs(c.bundles) do
 			local m = WritFinderDB.mats[b[2]]
 			local p = BundlePrice(b)
@@ -1149,17 +1223,36 @@ local function MakeCrateRow(i)
 		end
 		GameTooltip:AddLine(WritFinderDB.ownedAtAH and "Mine free is off: all at the auction house price."
 			or "What you have (Syndicator) is not bought: only the rest costs.", 0.6, 0.6, 0.6, true)
-		GameTooltip:AddLine("Click: search for the cheapest bundle in the auction house", 0.6, 0.6, 0.6, true)
-	end, function(c)
-		local _, bestI = CheapestBundle(c)
-		if bestI then SearchInAH(c.bundles[bestI][2]) end
+		local missing, b = MissingMaterial(c)
+		if b and missing > 0 then
+			GameTooltip:AddLine(("Your %d crates need %d more %s."):format(owned[c.name], missing, b[2]), 0.2, 1, 0.2, true)
+		end
+		GameTooltip:AddLine("Click: search for the bundle in the auction house", 0.6, 0.6, 0.6, true)
+		GameTooltip:AddLine("Right click: pick the next bundle (after the last: the cheapest again)", 0.6, 0.6, 0.6, true)
+		GameTooltip:AddLine("Shift + click: buy the material missing to fill all your crates of this kind (Auctionator)", 0.6, 0.6, 0.6, true)
+	end, function(c, button)
+		if button == "RightButton" then
+			local pick = (WritFinderDB.bundlePick[c.name] or 0) + 1
+			WritFinderDB.bundlePick[c.name] = c.bundles[pick] and pick or nil
+			crateFrozen = true -- the lines stay where they are; a click on a column header sorts again
+			RefreshList()
+			return
+		end
+		local _, i = ChosenBundle(c)
+		if not i then return end
+		if IsShiftKeyDown() then
+			local missing = MissingMaterial(c)
+			ShoppingList(missing > 0 and { { searchString = c.bundles[i][2], isExact = true, quantity = missing } } or {})
+		else
+			SearchInAH(c.bundles[i][2])
+		end
 	end)
 	row.bprice = TextCell(row, CC_BPRICE, 78, true)
 	row.net = TextCell(row, CC_NET, 78, true, function(c)
 		local cash, est = CrateCash(c)
 		GameTooltip:AddLine("Filling and turning in one " .. c.name)
 		GameTooltip:AddDoubleLine((owned[c.name] and not WritFinderDB.ownedAtAH) and "Empty crate (you have it)" or "Empty crate", Cost(CratePrice(c)), 0.8, 0.8, 0.8, 1, 1, 1)
-		GameTooltip:AddDoubleLine("Cheapest bundle", Cost((CheapestBundle(c))), 0.8, 0.8, 0.8, 1, 1, 1)
+		GameTooltip:AddDoubleLine(WritFinderDB.bundlePick[c.name] and "Picked bundle" or "Cheapest bundle", Cost((ChosenBundle(c))), 0.8, 0.8, 0.8, 1, 1, 1)
 		GameTooltip:AddDoubleLine("Net", Cost(CrateNet(c)), 0.8, 0.8, 0.8, 1, 1, 1)
 		GameTooltip:AddDoubleLine("Money back" .. (est and " (estimate)" or ""), "- " .. Money(cash), 0.8, 0.8, 0.8, 1, 1, 1)
 	end)
@@ -1190,7 +1283,7 @@ local function MakeCrateRow(i)
 			local c = r and r:IsShown() and r.crate
 			if c and CrateNet(c) then
 				if not owned[c.name] then crateNeed[c.name] = (crateNeed[c.name] or 0) + 1 end
-				local _, bestI = CheapestBundle(c)
+				local _, bestI = ChosenBundle(c)
 				local b = c.bundles[bestI]
 				if not matNeed[b[2]] then order[#order + 1] = b[2] end
 				matNeed[b[2]] = (matNeed[b[2]] or 0) + b[1]
@@ -1220,8 +1313,8 @@ RefreshCrates = function(filter)
 		tier = function(c) return TIER_ORDER[c.tier] * 10 + c.quality end,
 		name = function(c) return c.name end,
 		crate = CratePrice,
-		bundle = function(c) local _, i = CheapestBundle(c) return i and c.bundles[i][2] end,
-		bprice = function(c) return (CheapestBundle(c)) end,
+		bundle = function(c) local _, i = ChosenBundle(c) return i and c.bundles[i][2] end,
+		bprice = function(c) return (ChosenBundle(c)) end,
 		net = CrateNet,
 		per = PerFavor,
 	})[sortBy] or PerFavor
@@ -1237,6 +1330,11 @@ RefreshCrates = function(filter)
 		if match and not WritFinderDB.hideTier[c.tier] then list[#list + 1] = c end
 	end
 	table.sort(list, function(a, b)
+		-- frozen (a bundle was just picked): the order the lines had, new ones at the end
+		if crateFrozen then
+			local pa, pb = crateOrder[a] or 1000, crateOrder[b] or 1000
+			if pa ~= pb then return pa < pb end
+		end
 		local ka, kb = Key(a), Key(b)
 		if ka ~= nil and kb ~= nil and ka ~= kb then
 			if desc then return ka > kb else return ka < kb end
@@ -1245,6 +1343,8 @@ RefreshCrates = function(filter)
 		end
 		return a.name < b.name
 	end)
+	wipe(crateOrder)
+	for i, c in ipairs(list) do crateOrder[c] = i end
 
 	for i, c in ipairs(list) do
 		local row = crateRows[i] or MakeCrateRow(i)
@@ -1253,9 +1353,10 @@ RefreshCrates = function(filter)
 		row.tier.text:SetText(c.tier .. " " .. (est and "|cff808080" or "") .. "(" .. favor .. ")" .. (est and "|r" or ""))
 		row.name.text:SetText((c.quality == 2 and "|cff1eff00" or "|cffffffff") .. c.name .. "|r")
 		row.crate_.text:SetText((owned[c.name] and not WritFinderDB.ownedAtAH) and ("|cffffd100have %d|r"):format(owned[c.name]) or Money(CratePrice(c)))
-		local bundle, bestI = CheapestBundle(c)
+		local bundle, bestI = ChosenBundle(c)
 		local b = bestI and c.bundles[bestI]
-		row.bundle.text:SetText(b and (((ownedMats[b[2]] and "|cffffd100" or "") .. "%d %s|r"):format(b[1], b[2])) or "|cff808080-|r")
+		local picked = WritFinderDB.bundlePick[c.name] and "|cff40c0ff*|r " or "" -- * = picked by hand
+		row.bundle.text:SetText(b and (picked .. ((ownedMats[b[2]] and "|cffffd100" or "") .. "%d %s|r"):format(b[1], b[2])) or "|cff808080-|r")
 		row.bprice.text:SetText(bundle == 0 and "|cff20ff20have all|r" or Money(bundle))
 		row.net.text:SetText(CrateNet(c) and Cost(CrateNet(c)) or "")
 		row.per.text:SetText(PerFavor(c) and Cost(PerFavor(c)) or "")
@@ -1289,7 +1390,7 @@ RefreshList = function()
 	end
 	writView:SetShown(not crates)
 	crateView:SetShown(crates)
-	standingText:SetPoint("BOTTOMLEFT", crates and 290 or 200, 12) -- crates: right of the Mine free tick
+	standingText:SetPoint("BOTTOMLEFT", crates and 380 or 200, 12) -- crates: right of Mine free and Reset picks
 	local filter = (search:GetText() or ""):lower():match("^%s*(.-)%s*$")
 	if crates then
 		RefreshCrates(filter)
@@ -1460,7 +1561,9 @@ ah:SetScript("OnEvent", function(self, event, arg1)
 			WritFinderDB.mats = WritFinderDB.mats or {} -- material name -> { price (one), qty } of the last search
 			WritFinderDB.crateFavor = WritFinderDB.crateFavor or {} -- crate name -> Favor seen at its turn-in
 			WritFinderDB.crateCash = WritFinderDB.crateCash or {} -- crate name -> money seen at its turn-in
-			WritFinderDB.history = WritFinderDB.history or {} -- writ item -> { { t, writ, item }, ... } of the last searches
+			WritFinderDB.history = WritFinderDB.history or {}
+			WritFinderDB.bundlePick = WritFinderDB.bundlePick or {} -- crate name -> index of the bundle picked with a right click
+			WritFinderDB.delivery = WritFinderDB.delivery or {} -- writ item -> { npc, zone } where it was turned in -- writ item -> { { t, writ, item }, ... } of the last searches
 		end
 	elseif event == "AUCTION_HOUSE_SHOW" then
 		-- a moment later, so the tab comes after those of Auctionator
@@ -1491,6 +1594,107 @@ ah:SetScript("OnEvent", function(self, event, arg1)
 		end
 	end
 end)
+
+---------------------------------------------------------------------------
+-- TOOLTIPS: on a writ what it asks for and gives; on an item a writ asks for, which writ; on a
+-- crate its bundles; on a material, which crates take it (so you do not sell it by mistake)
+---------------------------------------------------------------------------
+local TIP = "|cffffd100Writ Finder|r"
+local writOfItem, cratesOfMat = {}, {} -- item name (lower case) -> writ item; material -> { { crate, count } }
+for writItem in pairs(WRIT_QUEST) do writOfItem[ItemName(writItem):lower()] = writItem end
+for _, c in ipairs(CRATES) do
+	for _, b in ipairs(c.bundles) do
+		cratesOfMat[b[2]] = cratesOfMat[b[2]] or {}
+		table.insert(cratesOfMat[b[2]], { c, b[1] })
+	end
+end
+
+local function RowOf(writItem)
+	for _, data in ipairs(WritFinderDB.rows) do
+		if data.item == writItem then return data end
+	end
+end
+
+local function HaveText(n)
+	return n > 0 and ("  |cff20ff20(you have %d)|r"):format(n) or ""
+end
+
+local function AddWritLines(tooltip, writItem)
+	local data = RowOf(writItem) or { item = writItem }
+	tooltip:AddLine(" ")
+	tooltip:AddLine(TIP)
+	local count = NEED_COUNT[writItem] or 1
+	tooltip:AddDoubleLine(("%dx %s%s"):format(count, ItemName(writItem), HaveText(Count(data.itemID))),
+		data.itemPrice and Money(data.itemPrice) or "", 0.2, 1, 0.2, 1, 1, 1)
+	if Total(data) then
+		tooltip:AddDoubleLine("Writ + item", Money(Total(data)), 0.8, 0.8, 0.8, 1, 1, 1)
+	end
+	local rep = RepOf(data)
+	if rep then
+		tooltip:AddDoubleLine(("%d reputation"):format(rep), PerRep(data) and (Money(PerRep(data)) .. " / 100 rep") or "", 1, 1, 1, 1, 1, 1)
+	end
+	if DoneToday(data) then
+		tooltip:AddLine("|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t Turned in today", 0.2, 1, 0.2)
+	end
+	local d = WritFinderDB.delivery[writItem]
+	if d then
+		tooltip:AddDoubleLine("Delivered to", d.npc .. " · " .. d.zone, 0.8, 0.8, 0.8, 1, 1, 1)
+		if d.x then tooltip:AddDoubleLine(" ", ("(%.1f, %.1f)"):format(d.x, d.y), 1, 1, 1, 0.8, 0.8, 0.8) end
+	end
+end
+
+local function AddCrateLines(tooltip, c)
+	tooltip:AddLine(" ")
+	tooltip:AddLine(TIP .. " · one bundle fills the crate")
+	UpdateOwned()
+	local _, bestI = ChosenBundle(c)
+	for i, b in ipairs(c.bundles) do
+		local p = BundlePrice(b)
+		local shade = i == bestI and 1 or 0.7
+		tooltip:AddDoubleLine(("%d %s%s"):format(b[1], b[2], HaveText(ownedMats[b[2]] or 0)),
+			p == 0 and "|cff20ff20have all|r" or p and Money(p) or "", shade, shade, shade, 1, 1, 1)
+	end
+	local favor = CrateFavor(c)
+	tooltip:AddDoubleLine(("%d Merchant's Favor"):format(favor), PerFavor(c) and (Cost(PerFavor(c)) .. " / Favor") or "", 1, 1, 1, 1, 1, 1)
+end
+
+local function AddUsedBy(tooltip, name)
+	local writItem = writOfItem[name:lower()]
+	local crates = cratesOfMat[name]
+	if not (writItem or crates) then return end
+	tooltip:AddLine(" ")
+	tooltip:AddLine(TIP .. " · wanted for")
+	if writItem then
+		local data = RowOf(writItem) or { item = writItem }
+		local rep = RepOf(data)
+		tooltip:AddDoubleLine(WRIT_PREFIX .. writItem, rep and (rep .. " rep") or "", 0.25, 0.75, 1, 1, 1, 1)
+	end
+	for _, entry in ipairs(crates or {}) do
+		local c = entry[1]
+		local r, g, b = 1, 1, 1
+		if c.quality == 2 then r, g, b = 0.12, 1, 0 end
+		tooltip:AddDoubleLine(("%s (%d)"):format(CRATE_PREFIX .. c.name, entry[2]), CrateFavor(c) .. " Favor", r, g, b, 1, 1, 1)
+	end
+end
+
+local function OnItemTooltip(tooltip, itemID)
+	if not (WritFinderDB and itemID) or Secret(itemID) then return end
+	local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(itemID)
+	if not name or Secret(name) then return end
+	if name:sub(1, #WRIT_PREFIX) == WRIT_PREFIX then
+		AddWritLines(tooltip, name:sub(#WRIT_PREFIX + 1))
+	elseif name:sub(1, #CRATE_PREFIX) == CRATE_PREFIX and crateByName[name:sub(#CRATE_PREFIX + 1)] then
+		AddCrateLines(tooltip, crateByName[name:sub(#CRATE_PREFIX + 1)])
+	else
+		AddUsedBy(tooltip, name)
+	end
+end
+
+if TooltipDataProcessor and Enum.TooltipDataType then
+	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+		if tooltip == GameTooltip or tooltip == ItemRefTooltip then OnItemTooltip(tooltip, data and data.id) end
+	end)
+end
 
 SLASH_WRITFINDER1 = "/writs"
 SLASH_WRITFINDER2 = "/writfinder"
