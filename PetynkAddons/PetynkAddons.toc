@@ -1,0 +1,6 @@
+## Interface: 16001
+## Title: petynkaddons
+## Notes: One page in Options > AddOns for all Petynk addons: what each one does, whether it is on, and a button that opens it. /paf opens the page.
+## Version: 0.1
+
+PetynkAddons.lua

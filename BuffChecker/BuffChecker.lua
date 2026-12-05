@@ -2012,7 +2012,8 @@ bar:SetScript("OnEvent", function(self, event, arg1, ...)
 			bar:ClearAllPoints()
 			bar:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
 		end
-		if Settings and Settings.RegisterCanvasLayoutCategory then
+		-- with Petynk Addons the button is on its page (it is loaded first: OptionalDeps in the .toc)
+		if Settings and Settings.RegisterCanvasLayoutCategory and not C_AddOns.IsAddOnLoaded("PetynkAddons") then
 			local category = Settings.RegisterCanvasLayoutCategory(optionsPanel, "Buff Checker")
 			Settings.RegisterAddOnCategory(category)
 		end
