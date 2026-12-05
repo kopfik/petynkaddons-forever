@@ -1,0 +1,58 @@
+# Writ Finder (WoW Forever)
+
+**Finds the cheapest way to Durotar Supply and Logistics reputation: Craftsman's Writs and Waylaid Crates on the auction house, with the price of 100 reputation.**
+
+Writ Finder is a World of Warcraft addon for the Forever client. A Craftsman's Writ asks for one crafted item and gives reputation, once a day per writ. Writs and items are both on the auction house, at different prices. Writ Finder searches them all and lists them by what 100 reputation costs, the cheapest first. A second list does the same for Waylaid Crates and the Merchant's Favor they give.
+
+---
+
+**Project status:** Early version (0.1).
+
+**Transparency:** Writ Finder is written entirely by AI. All of the code and this documentation were produced by an AI coding assistant (Claude). The maintainer is not a programmer and did not write any of it by hand. His part was deciding what the addon should do, testing it in the game and reporting what was wrong. The code is one Lua file, kept readable and commented so that anyone can check it.
+
+**License:** [MIT](../LICENSE)
+
+---
+
+## Install
+
+1. Download the [Petynk Addons](https://github.com/kopfik/petynkaddons-forever) repository (on the web page: Code / Download ZIP, then unpack it). This addon is one of its folders.
+2. Copy the folder `WritFinder` (the one with `WritFinder.toc` inside) into `World of Warcraft/_forever_/Interface/AddOns/`.
+3. Start the game. A new addon folder is not found by `/reload`, the game has to be started again.
+
+Works best with [Auctionator](https://www.curseforge.com/wow/addons/auctionator) (the Writs tab sits next to its tabs, and shopping lists go to it) and [Syndicator](https://www.curseforge.com/wow/addons/syndicator) (crates and materials you have on all your characters). Without them it still works: a Writs button on the auction house opens the window.
+
+## Use
+
+Open the auction house and click the **Writs** tab (`/writs` opens the last results anywhere). Choose **Writs** or **Crates** at the top and click **Search** (bottom right). Writs take about a second each; crates search all 30 crates and about 95 materials, about two minutes.
+
+**Writs**
+
+- **tier (rep)**: Journeyman (75), Expert (125), Artisan (200). Grey: the reputation of the tier; white: seen when you turned that writ in (with your Legacy reputation bonus).
+- **writ**, **item**, **together**: the cheapest writ, the cheapest item it asks for (Crafted Solid Shot: 200 of them), both together.
+- **per 100 rep**: together / reputation x 100. The list is sorted by it.
+- **a day**: each writ can be turned in once a day. This adds up the reputation from the top of the list down to that line. The mouse over it shows the cost and how many days that takes to the next standing and to Exalted. A click puts all those writs and items into an Auctionator shopping list.
+- Writs turned in today are faded, with a green **done**, at the end.
+- **Waylaid Crate + Receipt** (blue line): an empty crate with a Forged Delivery Receipt (15 Merchant's Favor) gives 50 reputation without a daily limit. Writs above it are cheaper reputation.
+
+**Crates**
+
+- A Waylaid Crate is filled with **one** bundle of its list. **bundle** is the cheapest one; **right click** picks another one (marked \*), **Reset picks** goes back to the cheapest.
+- **net**: crate + bundle - the money the turn-in gives back. **per Favor**: net / Merchant's Favor. Green **+**: you get money (you have the crate and the bundle).
+- **Mine free** (with Syndicator): crates and materials you have cost nothing. Off: all at the auction house price, to see whether selling them would be better.
+- **Shift + click** a crate: buy the crates missing to use all your material of its bundle. **Shift + click** a bundle: buy the material missing to fill all your crates of that kind. A click on **per Favor**: a shopping list of all crates and bundles from the top down to that line.
+
+Click a column header to sort by it, again for the other way round. The ticks and the search field filter the lines.
+
+**Tooltips**: a writ shows the item it asks for, its price, the reputation and where you delivered it last time; an item a writ or a crate wants says which one; a crate shows its bundles and what its Favor costs.
+
+## Good to know
+
+- The Favor and the money of Expert and Artisan crates are estimates until you turn one in; then Writ Finder keeps the real numbers.
+- Prices are those of your last search. Buying moves them.
+- The data of the writs and crates (names, quests, bundles) comes from Wowhead.
+
+## Requirements
+
+- World of Warcraft, Forever client (interface 16001).
+- Optional: Auctionator, Syndicator.
