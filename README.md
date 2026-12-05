@@ -1,4 +1,4 @@
-# Petynk Addons (WoW Forever)
+# petynkaddons (WoW Forever)
 
 **A set of small World of Warcraft addons for the Forever client (interface 16001), in one download.**
 
