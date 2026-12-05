@@ -698,6 +698,55 @@ end)
 -- THE CRAFTING TAB ON THE AUCTION HOUSE (next to the Auctionator tabs), made with the LibAHTab
 -- library that Auctionator brings; without it the list is only in its window (/cprofit)
 ---------------------------------------------------------------------------
+-- AN ICON TAB ON THE RIGHT SIDE of the auction house, like the one of AllTheThings (the bottom row
+-- of tabs is full with Auctionator, RXPGuides...). The side bar frame is shared with other addons
+-- (AllTheThings makes it the same way); the icons of the Petynk addons go under the tabs of the
+-- others. The same code is in Writ Finder.
+local function PlaceSideTabs()
+	local bar = AuctionHouseFrameTabSideBar
+	local above
+	for _, t in ipairs(bar.Tabs) do
+		if not t.petynk and t:IsShown() then above = t end
+	end
+	for _, t in ipairs(bar.Tabs) do
+		if t.petynk then
+			t:ClearAllPoints()
+			if above then
+				t:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, 0)
+			else
+				t:SetPoint("TOPLEFT", bar, "TOPRIGHT", -2, -52)
+			end
+			above = t
+		end
+	end
+end
+local function MakeSideTab(iconItemID, tooltip, onClick)
+	if not AuctionHouseFrameTabSideBar then
+		AuctionHouseFrameTabSideBar = CreateFrame("Frame", nil, AuctionHouseFrame)
+		AuctionHouseFrameTabSideBar:SetWidth(1)
+		AuctionHouseFrameTabSideBar:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPRIGHT")
+		AuctionHouseFrameTabSideBar:SetPoint("BOTTOMLEFT", AuctionHouseFrame, "BOTTOMRIGHT")
+		AuctionHouseFrameTabSideBar.Tabs = {}
+		AuctionHouseFrameTabSideBar.selTab = 0
+	end
+	local bar = AuctionHouseFrameTabSideBar
+	local tab = CreateFrame("Frame", nil, bar, "LargeSideTabButtonTemplate")
+	tab.petynk = true
+	tab.tooltipText = tooltip
+	tab.Icon:SetTexture(C_Item.GetItemIconByID(iconItemID) or 134400)
+	tab.Icon:SetSize(24, 24)
+	tab:SetCustomOnMouseUpHandler(function(_, button, upInside)
+		if button == "LeftButton" and upInside ~= false then onClick() end
+	end)
+	tab:SetChecked(false)
+	bar.Tabs[#bar.Tabs + 1] = tab
+	PlaceSideTabs()
+	-- other addons may add their side tabs a moment later
+	C_Timer.After(0.3, PlaceSideTabs)
+	AuctionHouseFrame:HookScript("OnShow", function() C_Timer.After(0.3, PlaceSideTabs) end)
+	return tab
+end
+
 local LIB_TAB_ID = "CraftProfit"
 local function MakeAHTab()
 	if tabPage or not AuctionHouseFrame then return end
@@ -710,6 +759,13 @@ local function MakeAHTab()
 		Dock(tabPage)
 	end)
 	lib:CreateTab(LIB_TAB_ID, tabPage, "Crafting", "Craft Profit")
+	-- no button in the bottom row: the side icon opens the page
+	local bottom = lib:GetButton(LIB_TAB_ID)
+	bottom:SetWidth(1)
+	bottom:Hide()
+	local side = MakeSideTab(248702, "Craft Profit", function() lib:SetSelected(LIB_TAB_ID) end) -- a green Waylaid Crate
+	tabPage:HookScript("OnShow", function() side:SetChecked(true) end)
+	tabPage:HookScript("OnHide", function() side:SetChecked(false) end)
 end
 local ahWatch = CreateFrame("Frame")
 ahWatch:RegisterEvent("AUCTION_HOUSE_SHOW")
