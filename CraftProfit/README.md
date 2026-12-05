@@ -4,6 +4,8 @@
 
 Craft Profit is a World of Warcraft addon for the Forever client. It reads the recipes of your professions when you open their windows, takes the prices from Auctionator and from the merchants you visit, and shows which crafts earn the most.
 
+![Craft Profit: the recipes by profit, in the Crafting tab of the auction house](../docs/CraftProfit/screenshot.png)
+
 ---
 
 **Project status:** Early version (0.1).
