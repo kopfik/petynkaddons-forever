@@ -327,7 +327,7 @@ end
 -- another (the auction house lets addons search only now and then).
 ---------------------------------------------------------------------------
 local scan -- the running search: { queue = {...}, pos, writs = {name -> row}, waiting, sentAt }
-local RefreshList, SetStatus, RefreshCrates, crateView -- defined with the window
+local RefreshList, SetStatus, RefreshCrates, crateView, SetWaypoint -- defined further down
 
 local function ahOpen()
 	return AuctionHouseFrame and AuctionHouseFrame:IsShown()
@@ -825,7 +825,7 @@ local function UpdateArrows(set)
 	return sortBy, desc
 end
 Header(writView, headers, COL_TIER, 110, "tier", "tier (rep)", "The writ's tier, and the reputation it gives. Grey: not seen yet for this writ, only for another writ of its tier.")
-Header(writView, headers, COL_NAME, 190, "name", "writ for", "The item the writ asks for. Click a name in the list: search the auction house for it, which finds the writ too.")
+Header(writView, headers, COL_NAME, 190, "name", "writ for", "The item the writ asks for. Click a name in the list: search the auction house for it, which finds the writ too. Right click: a waypoint on the map where the writ is delivered (needs Questie).")
 Header(writView, headers, COL_WRIT, 88, "writ", "writ", "The cheapest writ on the auction house.", true)
 Header(writView, headers, COL_ITEM, 88, "item", "item", "The cheapest of the item the writ asks for.", true)
 Header(writView, headers, COL_TOTAL, 88, "total", "together", "Writ and item together: what one turn-in costs.", true)
@@ -972,7 +972,12 @@ local function MakeRow(i)
 	row.name:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	row.name:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 	-- the item's name finds both the item and its writ ("Craftsman's Writ: <item>")
-	row.name:SetScript("OnClick", function()
+	row.name:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	row.name:SetScript("OnClick", function(self, button)
+		if button == "RightButton" then
+			if row.data and not row.data.receipt then SetWaypoint(row.data.item) end
+			return
+		end
 		if row.data and row.data.receipt then
 			SearchInAH(CRATE_SEARCH)
 		elseif row.data then
@@ -1596,6 +1601,70 @@ ah:SetScript("OnEvent", function(self, event, arg1)
 end)
 
 ---------------------------------------------------------------------------
+-- WHERE A WRIT IS DELIVERED: learned at your own turn-in, otherwise from Questie's database
+-- (it knows the NPC that takes each writ quest, and where it stands)
+---------------------------------------------------------------------------
+local questiePlaces = {} -- writ item -> place, or false when Questie does not know it
+
+local function QuestiePlace(writItem)
+	if questiePlaces[writItem] ~= nil then return questiePlaces[writItem] or nil end
+	local questID = WRIT_QUEST[writItem]
+	if not (questID and QuestieLoader and QuestieLoader.ImportModule) then return nil end
+	local okDB, db = pcall(QuestieLoader.ImportModule, QuestieLoader, "QuestieDB")
+	if not (okDB and db and db.QueryQuestSingle and db.QueryNPCSingle) then return nil end
+	local place = false
+	local ok, finishedBy = pcall(db.QueryQuestSingle, questID, "finishedBy")
+	if ok and type(finishedBy) == "table" then
+		-- finishedBy = { NPC IDs, object IDs }: the first one
+		local npcID = type(finishedBy[1]) == "table" and finishedBy[1][1]
+		local objectID = type(finishedBy[2]) == "table" and finishedBy[2][1]
+		local Query = npcID and db.QueryNPCSingle or db.QueryObjectSingle
+		local id = npcID or objectID
+		if id and Query then
+			local okName, name = pcall(Query, id, "name")
+			local okSpawns, spawns = pcall(Query, id, "spawns")
+			if okName and name then
+				place = { npc = name }
+				-- spawns = { [area ID] = { { x, y }, ... } }: the first place it stands
+				for areaID, list in pairs(okSpawns and type(spawns) == "table" and spawns or {}) do
+					local xy = type(list) == "table" and list[1]
+					if xy and xy[1] and xy[1] >= 0 then
+						local info = C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(areaID)
+						place.zone, place.x, place.y, place.areaID = info or "?", xy[1], xy[2], areaID
+						break
+					end
+				end
+			end
+		end
+	end
+	questiePlaces[writItem] = place
+	return place or nil
+end
+
+-- where the writ goes: your own turn-in first (it is what you saw), then Questie
+local function DeliveryPlace(writItem)
+	return WritFinderDB.delivery[writItem] or QuestiePlace(writItem)
+end
+
+-- a waypoint on the map at the place where the writ is delivered
+SetWaypoint = function(writItem)
+	local place = QuestiePlace(writItem)
+	if not (place and place.areaID and place.x) then
+		print("Writ Finder: the place of " .. writItem .. " is not known (needs Questie).")
+		return
+	end
+	local okZ, zoneDB = pcall(QuestieLoader.ImportModule, QuestieLoader, "ZoneDB")
+	local uiMapID = okZ and zoneDB and zoneDB.GetUiMapIdByAreaId and zoneDB:GetUiMapIdByAreaId(place.areaID)
+	if uiMapID and UiMapPoint and C_Map.SetUserWaypoint and (not C_Map.CanSetUserWaypointOnMap or C_Map.CanSetUserWaypointOnMap(uiMapID)) then
+		C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(uiMapID, place.x / 100, place.y / 100))
+		if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+		print(("Writ Finder: waypoint set - %s, %s (%.1f, %.1f)"):format(place.npc, place.zone, place.x, place.y))
+	else
+		print(("Writ Finder: %s, %s (%.1f, %.1f) - the game does not take a waypoint on that map."):format(place.npc, place.zone, place.x, place.y))
+	end
+end
+
+---------------------------------------------------------------------------
 -- TOOLTIPS: on a writ what it asks for and gives; on an item a writ asks for, which writ; on a
 -- crate its bundles; on a material, which crates take it (so you do not sell it by mistake)
 ---------------------------------------------------------------------------
@@ -1636,9 +1705,9 @@ local function AddWritLines(tooltip, writItem)
 	if DoneToday(data) then
 		tooltip:AddLine("|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t Turned in today", 0.2, 1, 0.2)
 	end
-	local d = WritFinderDB.delivery[writItem]
+	local d = DeliveryPlace(writItem)
 	if d then
-		tooltip:AddDoubleLine("Delivered to", d.npc .. " · " .. d.zone, 0.8, 0.8, 0.8, 1, 1, 1)
+		tooltip:AddDoubleLine("Delivered to", d.npc .. (d.zone and (" · " .. d.zone) or ""), 0.8, 0.8, 0.8, 1, 1, 1)
 		if d.x then tooltip:AddDoubleLine(" ", ("(%.1f, %.1f)"):format(d.x, d.y), 1, 1, 1, 0.8, 0.8, 0.8) end
 	end
 end

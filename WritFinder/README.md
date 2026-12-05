@@ -53,7 +53,7 @@ Open the auction house and click the **Writs** tab (`/writs` opens the last resu
 
 Click a column header to sort by it, again for the other way round. The ticks and the search field filter the lines.
 
-**Tooltips**: a writ shows the item it asks for, its price, the reputation and where you delivered it last time; an item a writ or a crate wants says which one; a crate shows its bundles and what its Favor costs.
+**Tooltips**: a writ shows the item it asks for, its price, the reputation and where it is delivered (where you delivered it last time, otherwise from [Questie](https://www.curseforge.com/wow/addons/questie)'s database); **right click** a writ in the list for a waypoint on the map to that place; an item a writ or a crate wants says which one; a crate shows its bundles and what its Favor costs.
 
 ## Good to know
 
@@ -64,4 +64,4 @@ Click a column header to sort by it, again for the other way round. The ticks an
 ## Requirements
 
 - World of Warcraft, Forever client (interface 16001).
-- Optional: Auctionator, Syndicator.
+- Optional: Auctionator, Syndicator, Questie.
