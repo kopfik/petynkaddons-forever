@@ -37,6 +37,7 @@ Then open the **Crafting** tab on the auction house, or type `/cprofit` anywhere
 - **profit** (green) and **%** of the materials. Sorted by profit; a click on a column header sorts by it.
 - **on AH**: how many were on the auction house. Many: it may sell slowly.
 - **Only profit**, **Only known prices** and the search field (name or profession) filter the lines.
+- **Not learned** (needs [AtlasLoot](https://www.curseforge.com/wow/addons/atlaslootclassic)): also the recipes of your professions you do not know yet, in blue - what would be worth learning. The mouse over one shows the skill it needs (and yours) and the pattern or formula that teaches it, with its price; at the auction house a click searches that pattern.
 - The mouse over a product shows its materials, their prices and where they come from. A **click** opens the recipe in the profession window (at the auction house it also searches the product), **Shift + click** puts the materials of one craft into an Auctionator shopping list.
 - **Search** (bottom right) gets fresh prices for the products and materials of the lines shown, about a second per item. Filter first to search fewer. These prices are used for an hour, then Auctionator's again.
 
@@ -50,3 +51,4 @@ Then open the **Crafting** tab on the auction house, or type `/cprofit` anywhere
 
 - World of Warcraft, Forever client (interface 16001).
 - Auctionator.
+- Optional: AtlasLoot Classic (for the recipes not learned yet).

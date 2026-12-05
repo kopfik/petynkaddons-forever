@@ -93,6 +93,11 @@ local function ScanProfession()
 	if not (me and ui and ui.GetRecipeSchematic and ui.GetRecipeInfo) then return end
 	if (ui.IsTradeSkillLinked and ui.IsTradeSkillLinked()) or (ui.IsTradeSkillGuild and ui.IsTradeSkillGuild())
 		or (ui.IsNPCCrafting and ui.IsNPCCrafting()) then return end
+	-- the skill of this profession (for the recipes not learned yet)
+	local base = ui.GetBaseProfessionInfo and ui.GetBaseProfessionInfo()
+	if base and base.professionName and base.professionName ~= "" and not Secret(base.skillLevel) then
+		me.skill[base.professionName] = base.skillLevel
+	end
 	local getIDs = ui.GetAllRecipeIDs or ui.GetFilteredRecipeIDs
 	local ok, ids = pcall(getIDs)
 	if not ok or type(ids) ~= "table" then return end
@@ -119,6 +124,54 @@ local function ScanProfession()
 		end
 	end
 	RefreshList()
+end
+
+---------------------------------------------------------------------------
+-- RECIPES NOT LEARNED YET, from AtlasLoot's crafting data (AtlasLootClassic_Crafting): every recipe
+-- of a profession with its materials, the skill it needs and the pattern / formula it is taught by
+---------------------------------------------------------------------------
+local atlasRecipes -- profession name -> { recipe, ... } (recipe as in me.recipes, with .id and .learn)
+
+local function AtlasRecipes()
+	if atlasRecipes then return atlasRecipes end
+	local AL = AtlasLoot
+	local P = AL and AL.Data and AL.Data.Profession
+	if not (P and P.IsProfessionSpell and P.GetProfessionData and AL.ItemDB and AL.ItemDB.Get) then return nil end
+	if C_AddOns and C_AddOns.IsAddOnLoaded and not C_AddOns.IsAddOnLoaded("AtlasLootClassic_Crafting") and C_AddOns.LoadAddOn then
+		pcall(C_AddOns.LoadAddOn, "AtlasLootClassic_Crafting") -- it is loaded on demand
+	end
+	local store = AL.ItemDB:Get("AtlasLootClassic_Crafting")
+	if type(store) ~= "table" then return nil end
+	local R = AL.Data.Recipe
+	atlasRecipes = {}
+	for _, content in pairs(store) do
+		-- a profession: { name = "Tailoring", items = { group = { [difficulty] = { { n, spellID }, ... } } } }
+		if type(content) == "table" and type(content.name) == "string" and type(content.items) == "table" then
+			local seen, list = {}, {}
+			for _, group in ipairs(content.items) do
+				for key, entries in pairs(type(group) == "table" and group or {}) do
+					if type(key) == "number" and type(entries) == "table" then
+						for _, entry in ipairs(entries) do
+							local id = type(entry) == "table" and entry[2]
+							if type(id) == "number" and not seen[id] and P.IsProfessionSpell(id) then
+								seen[id] = true
+								-- { made item, profession, skill, ..., { materials }, { counts }, made count }
+								local d = P.GetProfessionData(id)
+								if d and d[1] and type(d[6]) == "table" then
+									local r = { id = id, out = d[1], qmin = d[8] or 1, qmax = d[8] or 1, reagents = {}, prof = content.name,
+										learn = { skill = d[3], recipeItem = R and R.GetRecipeForSpell and R.GetRecipeForSpell(id) } }
+									for i, matID in ipairs(d[6]) do r.reagents[i] = { matID, (type(d[7]) == "table" and d[7][i]) or 1 } end
+									list[#list + 1] = r
+								end
+							end
+						end
+					end
+				end
+			end
+			if #list > 0 then atlasRecipes[content.name] = list end
+		end
+	end
+	return atlasRecipes
 end
 
 ---------------------------------------------------------------------------
@@ -214,6 +267,10 @@ end
 
 local profitBox = Tick(80, "Only profit", "Show only the recipes that earn something.", function(self)
 	CraftProfitDB.onlyProfit = self:GetChecked() or nil
+	RefreshList()
+end)
+local learnBox = Tick(370, "Not learned", "Also the recipes of your professions you have not learned yet (from AtlasLoot), in blue: what would be worth learning. The mouse over one shows the skill it needs and the pattern or formula that teaches it.", function(self)
+	CraftProfitDB.showLearn = self:GetChecked() or nil
 	RefreshList()
 end)
 local knownBox = Tick(196, "Only known prices", "Hide the recipes whose product or a material has no price yet.", function(self)
@@ -392,8 +449,18 @@ local function ShoppingList(terms)
 	if not pcall(api.MultiSearchAdvanced, CALLER, terms) then status:SetText("Auctionator did not take the search.") end
 end
 
+local nameWait -- items asked from the game: the list is drawn again a moment after they come
 local function ItemName(itemID)
-	return (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(itemID)) or ("item " .. itemID)
+	local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(itemID)
+	if name then return name end
+	if C_Item and C_Item.RequestLoadItemDataByID then
+		C_Item.RequestLoadItemDataByID(itemID)
+		if not nameWait then
+			nameWait = true
+			C_Timer.After(1, function() nameWait = nil RefreshList() end)
+		end
+	end
+	return "item " .. itemID
 end
 
 local ROW = 20
@@ -439,6 +506,21 @@ local function MakeRow(i)
 			GameTooltip:AddDoubleLine(("%d %s"):format(m[2], ItemName(m[1])),
 				price and (Money(price * m[2]) .. " |cff808080" .. where .. "|r") or "|cffff4040no price|r", 1, 1, 1, 1, 1, 1)
 		end
+		if r.learn then
+			GameTooltip:AddLine(" ")
+			local have = me.skill[r.prof]
+			local need = r.learn.skill
+			GameTooltip:AddLine(("|cff40c0ffNot learned|r · needs %s %s%s"):format(r.prof, need or "?",
+				have and ((have >= (need or 0)) and (" (you have " .. have .. ")") or (" |cffff4040(you have " .. have .. ")|r")) or ""), 1, 1, 1, true)
+			local recipeItem = r.learn.recipeItem
+			if recipeItem then
+				local price, where = AuctionPrice(recipeItem), "AH"
+				if CraftProfitDB.vendor[recipeItem] then price, where = CraftProfitDB.vendor[recipeItem], "vendor" end
+				GameTooltip:AddDoubleLine("Taught by " .. ItemName(recipeItem), price and (Money(price) .. " |cff808080" .. where .. "|r") or "", 1, 1, 1, 1, 1, 1)
+			else
+				GameTooltip:AddLine("Taught by a trainer", 1, 1, 1)
+			end
+		end
 		local available, days = Supply(r.out)
 		if days then
 			GameTooltip:AddLine(("Seen on the auction house on %d of the last days%s"):format(days,
@@ -460,6 +542,13 @@ local function MakeRow(i)
 			end
 			ShoppingList(terms)
 		else
+			if r.learn then
+				-- not learned: the pattern / formula that teaches it, at the auction house
+				if r.learn.recipeItem and AuctionHouseFrame and AuctionHouseFrame:IsShown() then
+					ShoppingList({ { searchString = ItemName(r.learn.recipeItem), isExact = true } })
+				end
+				return
+			end
 			-- the profession window, at this recipe
 			if row.recipeID and C_TradeSkillUI and C_TradeSkillUI.OpenRecipe and not InCombatLockdown() then
 				pcall(C_TradeSkillUI.OpenRecipe, row.recipeID)
@@ -482,6 +571,7 @@ end
 RefreshList = function()
 	if not panel:IsVisible() or not me then return end
 	profitBox:SetChecked(CraftProfitDB.onlyProfit and true or false)
+	learnBox:SetChecked(CraftProfitDB.showLearn and true or false)
 	knownBox:SetChecked(CraftProfitDB.onlyKnown and true or false)
 
 	local sortBy, desc = CraftProfitDB.sortBy, CraftProfitDB.sortDesc
@@ -500,10 +590,25 @@ RefreshList = function()
 
 	local filter = (search:GetText() or ""):lower():match("^%s*(.-)%s*$")
 	local list, count = {}, 0
-	for id, r in pairs(me.recipes) do
+	local all = {}
+	for id, r in pairs(me.recipes) do all[#all + 1] = { id, r } end
+	-- not learned yet: the recipes AtlasLoot knows for the professions you have
+	if CraftProfitDB.showLearn then
+		local atlas = AtlasRecipes()
+		local mine = {}
+		for _, r in pairs(me.recipes) do mine[r.prof] = true end
+		for prof in pairs(me.skill) do mine[prof] = true end
+		for prof in pairs(mine) do
+			for _, r in ipairs(atlas and atlas[prof] or {}) do
+				if not me.recipes[r.id] then all[#all + 1] = { r.id, r } end
+			end
+		end
+	end
+	for _, pair in ipairs(all) do
+		local id, r = pair[1], pair[2]
 		do
 			local prof = r.prof
-			count = count + 1
+			if not r.learn then count = count + 1 end
 			local name = ItemName(r.out)
 			local e = { id = id, prof = prof, r = r, name = name, cost = RecipeCost(r), sells = RecipeSells(r) }
 			e.profit = e.cost and e.sells and e.sells - e.cost
@@ -530,7 +635,8 @@ RefreshList = function()
 		row.recipe, row.recipeID = e.r, e.id
 		row.prof:SetText(e.prof)
 		local made = Made(e.r)
-		row.name.text:SetText(made > 1 and (e.name .. (" |cffffd100x%s|r"):format(made)) or e.name)
+		local label = made > 1 and (e.name .. (" |cffffd100x%s|r"):format(made)) or e.name
+		row.name.text:SetText(e.r.learn and ("|cff40c0ff" .. label .. "|r") or label)
 		row.cost:SetText(Money(e.cost))
 		row.sells:SetText(Money(e.sells))
 		row.profit:SetText(e.profit and ((e.profit > 0 and "|cff20ff20" or "") .. Money(e.profit) .. "|r") or "")
@@ -575,6 +681,7 @@ events:SetScript("OnEvent", function(self, event, arg1)
 		me = CraftProfitDB.chars[key]
 		me.professions = nil -- version 0.1 before 2026-12-05 kept recipes under the wrong profession: read anew
 		me.recipes = me.recipes or {}
+		me.skill = me.skill or {} -- profession name -> skill (read in the profession window)
 	elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" then
 		if pending then return end
 		pending = true
