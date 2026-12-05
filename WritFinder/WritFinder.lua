@@ -85,12 +85,190 @@ local function DoneToday(data)
 		and C_QuestLog.IsQuestFlaggedCompleted(questID) or false
 end
 
+---------------------------------------------------------------------------
+-- WAYLAID CRATES (wowhead, 2026-12-05): an empty crate is filled with ONE bundle of its list and
+-- turned in for Merchant's Favor and some money. 15 Favor buy a Forged Delivery Receipt: an empty
+-- crate with a receipt gives 50 reputation, without a daily limit.
+---------------------------------------------------------------------------
+local CRATE_PREFIX = "Waylaid Crate: "
+local CRATE_SEARCH = "Waylaid Crate"
+local CRATES = {
+	{ id = 248682, quality = 1, name = "Apprentice Herbs", bundles = { { 20, "Peacebloom" }, { 20, "Silverleaf" }, { 10, "Earthroot" }, { 10, "Mageroyal" }, { 10, "Briarthorn" } } },
+	{ id = 248683, quality = 1, name = "Apprentice Ore", bundles = { { 20, "Copper Ore" }, { 20, "Tin Ore" } } },
+	{ id = 248684, quality = 1, name = "Apprentice Textiles", bundles = { { 40, "Linen Cloth" }, { 20, "Light Leather" } } },
+	{ id = 248685, quality = 1, name = "Apprentice Curiosities", bundles = { { 20, "Strange Dust" }, { 4, "Greater Magic Essence" }, { 6, "Small Glimmering Shard" }, { 2, "Large Glimmering Shard" } } },
+	{ id = 248686, quality = 1, name = "Journeyman Herbs", bundles = { { 10, "Stranglekelp" }, { 10, "Bruiseweed" }, { 10, "Wild Steelbloom" }, { 10, "Grave Moss" }, { 10, "Kingsblood" } } },
+	{ id = 248687, quality = 1, name = "Journeyman Ore", bundles = { { 10, "Silver Ore" }, { 20, "Iron Ore" } } },
+	{ id = 248688, quality = 1, name = "Journeyman Textiles", bundles = { { 20, "Wool Cloth" }, { 40, "Silk Cloth" }, { 20, "Medium Leather" } } },
+	{ id = 248689, quality = 1, name = "Journeyman Curiosities", bundles = { { 20, "Soul Dust" }, { 4, "Greater Astral Essence" }, { 6, "Small Glowing Shard" }, { 2, "Large Glowing Shard" } } },
+	{ id = 248690, quality = 1, name = "Earthly Expert Herbs", bundles = { { 20, "Liferoot" }, { 10, "Fadeleaf" }, { 10, "Goldthorn" }, { 10, "Khadgar's Whisker" } } },
+	{ id = 248691, quality = 1, name = "Flowering Expert Herbs", bundles = { { 10, "Wintersbite" }, { 10, "Firebloom" }, { 20, "Purple Lotus" }, { 10, "Arthas' Tears" } } },
+	{ id = 248692, quality = 1, name = "Expert Ore", bundles = { { 10, "Gold Ore" }, { 20, "Mithril Ore" } } },
+	{ id = 248693, quality = 1, name = "Expert Textiles", bundles = { { 40, "Mageweave Cloth" }, { 20, "Heavy Leather" } } },
+	{ id = 248694, quality = 1, name = "Expert Curiosities", bundles = { { 20, "Vision Dust" }, { 4, "Greater Mystic Essence" }, { 6, "Small Radiant Shard" }, { 2, "Large Radiant Shard" } } },
+	{ id = 248695, quality = 1, name = "Earthly Artisan Herbs", bundles = { { 10, "Golden Sansam" }, { 20, "Sungrass" }, { 10, "Blindweed" }, { 10, "Ghost Mushroom" }, { 10, "Gromsblood" } } },
+	{ id = 248696, quality = 1, name = "Flowering Artisan Herbs", bundles = { { 20, "Dreamfoil" }, { 20, "Mountain Silversage" }, { 20, "Plaguebloom" }, { 20, "Icecap" } } },
+	{ id = 248697, quality = 1, name = "Artisan Ore", bundles = { { 10, "Truesilver Ore" }, { 20, "Thorium Ore" }, { 20, "Dark Iron Ore" } } },
+	{ id = 248698, quality = 1, name = "Artisan Textiles", bundles = { { 40, "Runecloth" }, { 20, "Thick Leather" }, { 20, "Rugged Leather" } } },
+	{ id = 248699, quality = 1, name = "Artisan Curiosities", bundles = { { 20, "Dream Dust" }, { 4, "Greater Nether Essence" }, { 6, "Small Brilliant Shard" }, { 2, "Large Brilliant Shard" } } },
+	{ id = 248702, quality = 2, name = "Apprentice Fabrics", bundles = { { 2, "Cured Light Hide" }, { 20, "Bolt of Linen Cloth" } } },
+	{ id = 248703, quality = 2, name = "Apprentice Ingots", bundles = { { 20, "Copper Bar" }, { 20, "Tin Bar" }, { 10, "Bronze Bar" } } },
+	{ id = 248704, quality = 2, name = "Apprentice Parts", bundles = { { 16, "Handful of Copper Bolts" }, { 16, "Copper Tube" }, { 4, "Copper Modulator" } } },
+	{ id = 248705, quality = 2, name = "Journeyman Fabrics", bundles = { { 6, "Bolt of Woolen Cloth" }, { 10, "Bolt of Silk Cloth" }, { 2, "Cured Medium Hide" } } },
+	{ id = 248706, quality = 2, name = "Journeyman Ingots", bundles = { { 10, "Silver Bar" }, { 20, "Iron Bar" } } },
+	{ id = 248707, quality = 2, name = "Journeyman Parts", bundles = { { 8, "Bronze Tube" }, { 7, "Whirring Bronze Gizmo" }, { 4, "Bronze Framework" }, { 45, "Gold Power Core" } } },
+	{ id = 248708, quality = 2, name = "Expert Fabrics", bundles = { { 8, "Bolt of Mageweave" }, { 2, "Cured Heavy Hide" } } },
+	{ id = 248709, quality = 2, name = "Expert Ingots", bundles = { { 20, "Mithril Bar" }, { 15, "Steel Bar" }, { 10, "Gold Bar" } } },
+	{ id = 248710, quality = 2, name = "Expert Parts", bundles = { { 8, "Iron Strut" }, { 5, "Mithril Tube" }, { 12, "Unstable Trigger" }, { 5, "Mithril Casing" } } },
+	{ id = 248711, quality = 2, name = "Artisan Fabrics", bundles = { { 8, "Bolt of Runecloth" }, { 2, "Cured Thick Hide" } } },
+	{ id = 248712, quality = 2, name = "Artisan Ingots", bundles = { { 2, "Dark Iron Bar" }, { 10, "Truesilver Bar" }, { 20, "Thorium Bar" } } },
+	{ id = 248713, quality = 2, name = "Artisan Parts", bundles = { { 5, "Thorium Widget" }, { 5, "Truesilver Transformer" }, { 2, "Thorium Tube" } } },
+}
+
+-- Merchant's Favor and money for a filled crate, by tier and quality (1 white, 2 green), until a
+-- turn-in shows the real numbers (Expert and Artisan are not confirmed yet)
+local CRATE_FAVOR = { Apprentice = { 5, 10 }, Journeyman = { 10, 20 }, Expert = { 15, 30 }, Artisan = { 20, 40 } }
+local CRATE_CASH = { Apprentice = { 250, 500 }, Journeyman = { 500, 1000 }, Expert = { 750, 1500 }, Artisan = { 1000, 2000 } }
+local RECEIPT_FAVOR, RECEIPT_REP = 15, 50
+local FAVOR_CURRENCY = 3402 -- Merchant's Favor
+
+local crateByName, MATERIALS = {}, {}
+do
+	local seen = {}
+	for _, c in ipairs(CRATES) do
+		c.tier = c.name:match("Apprentice") or c.name:match("Journeyman") or c.name:match("Expert") or c.name:match("Artisan")
+		crateByName[c.name] = c
+		for _, b in ipairs(c.bundles) do
+			if not seen[b[2]] then seen[b[2]] = true MATERIALS[#MATERIALS + 1] = b[2] end
+		end
+	end
+	table.sort(MATERIALS)
+end
+
+-- Favor and money for a crate, and whether it is only the estimate (not seen at a turn-in yet)
+local function CrateFavor(c)
+	local seen = WritFinderDB.crateFavor[c.name]
+	if seen then return seen, false end
+	return CRATE_FAVOR[c.tier][c.quality], true
+end
+local function CrateCash(c)
+	local seen = WritFinderDB.crateCash[c.name]
+	if seen then return seen, false end
+	return CRATE_CASH[c.tier][c.quality], true
+end
+
+-- empty crates and materials you have (Syndicator knows the bags, bank and mail of all your
+-- characters): name -> count, filled anew with each refresh of the list
+local owned, ownedMats = {}, {}
+local function UpdateOwned()
+	wipe(owned)
+	wipe(ownedMats)
+	local api = Syndicator and Syndicator.API
+	if not (api and api.GetInventoryInfoByItemID) or (api.IsReady and not api.IsReady()) then return end
+	local function Count(itemID)
+		local ok, info = pcall(api.GetInventoryInfoByItemID, itemID, true, true)
+		local n = 0
+		if ok and type(info) == "table" then
+			for _, ch in ipairs(info.characters or {}) do n = n + (ch.bags or 0) + (ch.bank or 0) + (ch.mail or 0) end
+			n = n + (type(info.warband) == "table" and tonumber(info.warband[1]) or 0)
+		end
+		return n
+	end
+	for _, c in ipairs(CRATES) do
+		local n = Count(c.id)
+		if n > 0 then owned[c.name] = n end
+	end
+	for _, name in ipairs(MATERIALS) do
+		-- the item ID: from the last search, or from the game when it knows the item
+		local m = WritFinderDB.mats[name]
+		local id = m and m.id or (C_Item and C_Item.GetItemInfoInstant and C_Item.GetItemInfoInstant(name))
+		local n = id and Count(id) or 0
+		if n > 0 then ownedMats[name] = n end
+	end
+end
+
+-- what a bundle costs you: only the part you do not have is bought; nil when that part has no price
+local function BundlePrice(b)
+	local have = not WritFinderDB.ownedAtAH and ownedMats[b[2]] or 0 -- "what I have is free" switched off: all at AH price
+	local need = math.max(0, b[1] - have)
+	if need == 0 then return 0 end
+	local m = WritFinderDB.mats[b[2]]
+	if m and m.price then return m.price * need end
+end
+
+-- the cheapest bundle of a crate: its price and its index in c.bundles
+local function CheapestBundle(c)
+	local best, bestI
+	for i, b in ipairs(c.bundles) do
+		local price = BundlePrice(b)
+		if price and (not best or price < best) then best, bestI = price, i end
+	end
+	return best, bestI
+end
+
+-- the price of an empty crate: nothing when you have one already (then it is not bought)
+local function CratePrice(c)
+	if owned[c.name] and not WritFinderDB.ownedAtAH then return 0 end
+	local cp = WritFinderDB.crates[c.name]
+	return cp and cp.price
+end
+
+-- one crate filled and turned in: empty crate + the cheapest bundle - the money it gives back
+local function CrateNet(c)
+	local crate, bundle = CratePrice(c), CheapestBundle(c)
+	if not (crate and bundle) then return nil end
+	return crate + bundle - CrateCash(c)
+end
+
+local function PerFavor(c)
+	local net = CrateNet(c)
+	if net then return math.floor(net / CrateFavor(c) + 0.5) end
+end
+
+-- the cheapest Merchant's Favor of all crates, and its crate
+local function BestFavor()
+	local best, bestCrate
+	for _, c in ipairs(CRATES) do
+		local p = PerFavor(c)
+		if p and (not best or p < best) then best, bestCrate = p, c end
+	end
+	return best, bestCrate
+end
+
+-- the cheapest empty crate of any kind (for a receipt)
+local function CheapestCrate()
+	local best, bestCrate
+	for _, c in ipairs(CRATES) do
+		local p = CratePrice(c)
+		if p and (not best or p < best) then best, bestCrate = p, c end
+	end
+	return best, bestCrate
+end
+
+-- the line "crate + receipt" in the writ list: reputation without a daily limit
+local function ReceiptLine()
+	local crate, crateC = CheapestCrate()
+	local favor, favorC = BestFavor()
+	if not (crate and favor) then return nil end
+	return { receipt = true, item = "Waylaid Crate + Receipt", writPrice = crate, itemPrice = favor * RECEIPT_FAVOR,
+		rep = RECEIPT_REP, crate = crateC, favorCrate = favorC, checked = true }
+end
+
 -- on restricted maps the game hides some values from addons ("secret" values)
 local function Secret(v) return issecretvalue ~= nil and issecretvalue(v) end
 
 local function Money(copper)
 	if not copper then return "|cff808080-|r" end
 	return GetMoneyString(copper, true) -- GetCoinTextureString does not exist in Forever
+end
+
+-- a cost that can be below nothing (you have the crate and the bundle, and the turn-in gives
+-- money back): then it is money you get, green with "+"
+local function Cost(copper)
+	if not copper then return "|cff808080-|r" end
+	if copper < 0 then return "|cff20ff20+|r" .. Money(-copper) end
+	if copper == 0 then return "|cff20ff20free|r" end
+	return Money(copper)
 end
 
 ---------------------------------------------------------------------------
@@ -139,7 +317,7 @@ end
 -- another (the auction house lets addons search only now and then).
 ---------------------------------------------------------------------------
 local scan -- the running search: { queue = {...}, pos, writs = {name -> row}, waiting, sentAt }
-local RefreshList, SetStatus -- defined with the window
+local RefreshList, SetStatus, RefreshCrates, crateView -- defined with the window
 
 local function ahOpen()
 	return AuctionHouseFrame and AuctionHouseFrame:IsShown()
@@ -157,6 +335,13 @@ local HISTORY = 10 -- searches kept per writ
 
 local function Finish(text)
 	if not scan then return end
+	if scan.kind == "crates" then
+		WritFinderDB.crateTime = time()
+		scan = nil
+		SetStatus(text)
+		RefreshList()
+		return
+	end
 	WritFinderDB.time = time()
 	-- the prices of this search go to the history of each writ (the newest first)
 	for item, row in pairs(scan.writs) do
@@ -187,7 +372,31 @@ local function Collect(results, tries)
 		return
 	end
 
-	if step.kind == "writs" then
+	if step.kind == "crates" then
+		local found = {}
+		for _, r in ipairs(results) do
+			local name = KeyName(r.itemKey)
+			local c = name and name:sub(1, #CRATE_PREFIX) == CRATE_PREFIX and crateByName[name:sub(#CRATE_PREFIX + 1)]
+			if c then
+				local f = found[c.name] or { qty = 0 }
+				found[c.name] = f
+				if not f.price or r.minPrice < f.price then f.price = r.minPrice end
+				f.qty = f.qty + (r.totalQuantity or 0)
+			end
+		end
+		WritFinderDB.crates = found
+	elseif step.kind == "mat" then
+		local m = { qty = 0 }
+		for _, r in ipairs(results) do
+			local name = KeyName(r.itemKey)
+			if name and name:lower() == step.text:lower() then
+				m.id = r.itemKey.itemID
+				if not m.price or r.minPrice < m.price then m.price = r.minPrice end
+				m.qty = m.qty + (r.totalQuantity or 0)
+			end
+		end
+		WritFinderDB.mats[step.text] = m -- no price: not on the auction house
+	elseif step.kind == "writs" then
 		for _, r in ipairs(results) do
 			local name = KeyName(r.itemKey)
 			if name and name:sub(1, #WRIT_PREFIX) == WRIT_PREFIX then
@@ -246,6 +455,8 @@ NextQuery = function()
 	end
 	if step.kind == "writs" then
 		SetStatus("Searching for writs...")
+	elseif step.kind == "crates" then
+		SetStatus("Searching for crates...")
 	else
 		SetStatus(("Searching %d / %d: %s"):format(scan.pos - 1, #scan.queue - 1, step.text))
 	end
@@ -267,13 +478,19 @@ NextQuery = function()
 	end)
 end
 
-local function StartScan()
+-- kind "writs": all writs, then the item of each; kind "crates": all crates, then each material
+local function StartScan(kind)
 	if scan then return end
 	if not ahOpen() then
 		SetStatus("Open the auction house first.")
 		return
 	end
-	scan = { queue = { { kind = "writs", text = WRIT_SEARCH } }, pos = 1, writs = {} }
+	if kind == "crates" then
+		scan = { kind = "crates", queue = { { kind = "crates", text = CRATE_SEARCH } }, pos = 1, writs = {} }
+		for _, name in ipairs(MATERIALS) do scan.queue[#scan.queue + 1] = { kind = "mat", text = name } end
+	else
+		scan = { kind = "writs", queue = { { kind = "writs", text = WRIT_SEARCH } }, pos = 1, writs = {} }
+	end
 	NextQuery()
 end
 
@@ -295,6 +512,7 @@ ah:RegisterEvent("ADDON_LOADED")
 ---------------------------------------------------------------------------
 -- reputation of a list line, and whether it is only an estimate (from another writ of the same tier)
 local function RepOf(data)
+	if data.rep then return data.rep, false end
 	if WritFinderDB.repByItem[data.item] then return WritFinderDB.repByItem[data.item], false end
 	local tierRep = data.tier and (WritFinderDB.repByTier[data.tier] or DEFAULT_TIER_REP[data.tier])
 	if tierRep then return tierRep, true end
@@ -322,14 +540,53 @@ local function WritItem(title)
 	end
 end
 
+-- a filled crate turned in: how much Merchant's Favor and money it really gives
+local function FavorNow()
+	local info = C_CurrencyInfo and C_CurrencyInfo.GetCurrencyInfo and C_CurrencyInfo.GetCurrencyInfo(FAVOR_CURRENCY)
+	local q = info and info.quantity
+	if type(q) == "number" and not Secret(q) then return q end
+end
+local favorBefore = nil -- Merchant's Favor before the last quest turn-in
+
+local function LearnCrate(title, money)
+	local before = favorBefore
+	C_Timer.After(1.5, function() -- the currency is updated a moment after the quest
+		local now = FavorNow()
+		local gainedFavor = before and now and now - before or 0
+		if gainedFavor <= 0 then return end
+		local c
+		if type(title) == "string" and not Secret(title) then
+			for _, crate in ipairs(CRATES) do
+				if title:find(crate.name, 1, true) then c = crate break end
+			end
+		end
+		if not c then
+			-- which crate it was is not known from the quest's name: tell it, so it can be added
+			print(("Writ Finder: \"%s\" gave %d Merchant's Favor and %s."):format(tostring(title), gainedFavor, Money(money or 0)))
+			return
+		end
+		-- a doubled Favor (Performance Bonus) is not the normal reward: not remembered
+		local favor = CrateFavor(c)
+		if gainedFavor < favor * 1.5 or not WritFinderDB.crateFavor[c.name] then
+			WritFinderDB.crateFavor[c.name] = gainedFavor
+		end
+		if money and money > 0 then WritFinderDB.crateCash[c.name] = money end
+		RefreshList()
+	end)
+end
+
 local questWatch = CreateFrame("Frame")
 questWatch:RegisterEvent("QUEST_TURNED_IN")
+questWatch:RegisterEvent("QUEST_COMPLETE") -- the quest window with the rewards: remember the Favor before
 questWatch:RegisterEvent("CHAT_MSG_COMBAT_FACTION_CHANGE")
-questWatch:SetScript("OnEvent", function(self, event, arg1)
-	if event == "QUEST_TURNED_IN" then
+questWatch:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
+	if event == "QUEST_COMPLETE" then
+		favorBefore = FavorNow()
+	elseif event == "QUEST_TURNED_IN" then
 		local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(arg1)
 		if not title and GetTitleText then title = GetTitleText() end -- the quest window that is still open
 		local item = WritItem(title)
+		if not item then LearnCrate(title, arg3) end
 		if item then
 			turnedIn = { item = item, at = GetTime() }
 			Learn()
@@ -437,25 +694,41 @@ scanButton:SetSize(90, 22)
 scanButton:SetPoint("BOTTOMRIGHT", -12, 6)
 scanButton:SetText("Search")
 scanButton:SetScript("OnClick", function()
-	if scan then StopScan() else StartScan() end
+	if scan then StopScan() else StartScan(WritFinderDB.view) end
 end)
-ButtonTip(scanButton, "Search", "Searches the auction house for all Craftsman's Writs, then for the item of each writ. Takes about a second per writ. Click again to stop.")
+ButtonTip(scanButton, "Search", "Writs: searches the auction house for all Craftsman's Writs, then for the item of each writ. Crates: for all Waylaid Crates, then for each material (about 100). About a second per search. Click again to stop.")
 
 -- where you stand with the faction (bottom left, right of the auction house's money line)
-local standingText = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-standingText:SetPoint("BOTTOMLEFT", 200, 12)
-standingText:SetJustifyH("LEFT")
-
 local status = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 status:SetPoint("RIGHT", scanButton, "LEFT", -10, 0)
 status:SetWidth(200)
 status:SetJustifyH("RIGHT")
 status:SetWordWrap(false)
 
+local standingText = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+standingText:SetPoint("BOTTOMLEFT", 200, 12)
+standingText:SetPoint("RIGHT", status, "LEFT", -10, 0) -- never over the status
+standingText:SetJustifyH("LEFT")
+standingText:SetWordWrap(false)
+
+-- the two lists: writs and crates
+local viewButtons = {}
+for i, v in ipairs({ { "writs", "Writs" }, { "crates", "Crates" } }) do
+	local b = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+	b:SetSize(64, 22)
+	b:SetPoint("TOPLEFT", 80 + (i - 1) * 66, -31) -- right of the portrait of the auction house window
+	b:SetText(v[2])
+	b:SetScript("OnClick", function()
+		WritFinderDB.view = v[1] ~= "writs" and v[1] or nil
+		RefreshList()
+	end)
+	viewButtons[v[1]] = b
+end
+
 -- tier filter: one tick per tier
 local tierBoxes = {}
-local tierX = 80 -- right of the portrait of the auction house window
-for _, tier in ipairs({ "Journeyman", "Expert", "Artisan" }) do
+local tierX = 222
+for _, tier in ipairs({ "Apprentice", "Journeyman", "Expert", "Artisan" }) do
 	local box = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
 	box:SetSize(24, 24)
 	box:SetPoint("TOPLEFT", tierX, -30)
@@ -468,22 +741,26 @@ for _, tier in ipairs({ "Journeyman", "Expert", "Artisan" }) do
 		RefreshList()
 	end)
 	tierBoxes[tier] = box
-	tierX = tierX + 110
+	tierX = tierX + 94
 end
 
--- text filter: only the lines whose item name or tier contains the text
+-- text filter: only the lines whose name or tier (crates: also a material) contains the text
 local search = CreateFrame("EditBox", "WritFinderSearch", panel, "SearchBoxTemplate")
-search:SetSize(180, 20)
+search:SetSize(140, 20)
 search:SetPoint("TOPRIGHT", -40, -32)
 search:SetAutoFocus(false)
 search:HookScript("OnTextChanged", function() RefreshList() end)
 
 local COL_TIER, COL_NAME, COL_WRIT, COL_ITEM, COL_TOTAL, COL_PER, COL_DAY = 4, 124, 306, 396, 486, 576, 668
 
+-- the writ list (the crate list is made further down, the same way)
+local writView = CreateFrame("Frame", nil, panel)
+writView:SetAllPoints()
+
 -- the column headers; a click sorts the list by that column, a second click the other way round
-local headers = {}
-local function Header(x, width, key, text, tip, right)
-	local h = CreateFrame("Button", nil, panel)
+local headers = { byField = "sortBy", descField = "sortDesc", default = "per" }
+local function Header(parent, set, x, width, key, text, tip, right)
+	local h = CreateFrame("Button", nil, parent)
 	h:SetSize(width, 16)
 	h:SetPoint("TOPLEFT", 10 + x, -58)
 	h.text = h:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
@@ -495,26 +772,44 @@ local function Header(x, width, key, text, tip, right)
 	h.arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
 	h.arrow:SetSize(9, 8) -- placed next to the text by RefreshList
 	h:SetScript("OnClick", function()
-		if WritFinderDB.sortBy == key then
-			WritFinderDB.sortDesc = not WritFinderDB.sortDesc or nil
+		if (WritFinderDB[set.byField] or set.default) == key then
+			WritFinderDB[set.descField] = not WritFinderDB[set.descField] or nil
 		else
-			WritFinderDB.sortBy, WritFinderDB.sortDesc = key, nil
+			WritFinderDB[set.byField], WritFinderDB[set.descField] = key, nil
 		end
 		RefreshList()
 	end)
 	ButtonTip(h, text, tip .. "\n\nClick: sort by this column, click again: the other way round.")
 	h.key, h.right, h.width = key, right, width
-	headers[#headers + 1] = h
+	set[#set + 1] = h
 end
-Header(COL_TIER, 110, "tier", "tier (rep)", "The writ's tier, and the reputation it gives. Grey: not seen yet for this writ, only for another writ of its tier.")
-Header(COL_NAME, 190, "name", "writ for", "The item the writ asks for. Click a name in the list: search the auction house for it, which finds the writ too.")
-Header(COL_WRIT, 88, "writ", "writ", "The cheapest writ on the auction house.", true)
-Header(COL_ITEM, 88, "item", "item", "The cheapest of the item the writ asks for.", true)
-Header(COL_TOTAL, 88, "total", "together", "Writ and item together: what one turn-in costs.", true)
-Header(COL_DAY, 60, "day", "a day", "Each writ can be turned in once a day. This column adds up the writs from the top of the list down to this line: the reputation you get in one day when you do all of them. Writs turned in today are grey with 'done' and do not count. The mouse over a number shows what they cost together and how many days that takes to Exalted.", true)
-Header(COL_PER, 88, "per", "per 100 rep", "What 100 reputation costs with this writ: together / reputation x 100. A dearer writ that gives more reputation can be cheaper here.", true)
 
-local scroll = CreateFrame("ScrollFrame", "WritFinderScroll", panel, "UIPanelScrollFrameTemplate")
+-- the sort arrow next to the header of the sorted column
+local function UpdateArrows(set)
+	local sortBy, desc = WritFinderDB[set.byField] or set.default, WritFinderDB[set.descField]
+	for _, h in ipairs(set) do
+		h.arrow:SetShown(h.key == sortBy)
+		if h.key == sortBy then
+			h.arrow:ClearAllPoints()
+			if h.right then
+				h.arrow:SetPoint("RIGHT", h, "RIGHT", -h.text:GetStringWidth() - 3, 0)
+			else
+				h.arrow:SetPoint("LEFT", h, "LEFT", h.text:GetStringWidth() + 3, 0)
+			end
+			if desc then h.arrow:SetTexCoord(0, 0.5625, 1, 0) else h.arrow:SetTexCoord(0, 0.5625, 0, 1) end
+		end
+	end
+	return sortBy, desc
+end
+Header(writView, headers, COL_TIER, 110, "tier", "tier (rep)", "The writ's tier, and the reputation it gives. Grey: not seen yet for this writ, only for another writ of its tier.")
+Header(writView, headers, COL_NAME, 190, "name", "writ for", "The item the writ asks for. Click a name in the list: search the auction house for it, which finds the writ too.")
+Header(writView, headers, COL_WRIT, 88, "writ", "writ", "The cheapest writ on the auction house.", true)
+Header(writView, headers, COL_ITEM, 88, "item", "item", "The cheapest of the item the writ asks for.", true)
+Header(writView, headers, COL_TOTAL, 88, "total", "together", "Writ and item together: what one turn-in costs.", true)
+Header(writView, headers, COL_DAY, 60, "day", "a day", "Each writ can be turned in once a day. This column adds up the writs from the top of the list down to this line: the reputation you get in one day when you do all of them. Writs turned in today are grey with 'done' and do not count. The mouse over a number shows what they cost together and how many days that takes to Exalted.", true)
+Header(writView, headers, COL_PER, 88, "per", "per 100 rep", "What 100 reputation costs with this writ: together / reputation x 100. A dearer writ that gives more reputation can be cheaper here.", true)
+
+local scroll = CreateFrame("ScrollFrame", "WritFinderScroll", writView, "UIPanelScrollFrameTemplate")
 scroll:SetPoint("TOPLEFT", 10, -76)
 scroll:SetPoint("BOTTOMRIGHT", -32, 34)
 local content = CreateFrame("Frame", nil, scroll)
@@ -547,12 +842,28 @@ local function PriceCell(row, x, which)
 	cell:SetScript("OnClick", function()
 		local data = row.data
 		if not data then return end
+		if data.receipt then
+			SearchInAH(which == "writ" and (CRATE_PREFIX .. data.crate.name) or CRATE_SEARCH)
+			return
+		end
 		SearchInAH(which == "writ" and (WRIT_PREFIX .. data.item) or ItemName(data.item))
 	end)
 	cell:SetScript("OnEnter", function(self)
 		local data = row.data
 		if not data then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		if data.receipt then
+			if which == "writ" then
+				GameTooltip:AddLine("The cheapest empty crate: " .. data.crate.name)
+			elseif which == "item" then
+				GameTooltip:AddLine(("%d Merchant's Favor for the receipt"):format(RECEIPT_FAVOR))
+				GameTooltip:AddLine(("Favor at its cheapest from a filled %s: %s each"):format(data.favorCrate.name, Money(PerFavor(data.favorCrate))), 1, 1, 1, true)
+			else
+				GameTooltip:AddLine(("Crate and %d Favor together, for %d reputation"):format(RECEIPT_FAVOR, RECEIPT_REP))
+			end
+			GameTooltip:Show()
+			return
+		end
 		local rep = RepOf(data)
 		if which == "writ" or which == "item" then
 			local qty = which == "writ" and data.writQty or data.itemQty
@@ -620,16 +931,30 @@ local function MakeRow(i)
 	row.name.text:SetJustifyH("LEFT")
 	row.name.text:SetWordWrap(false)
 	row.name:SetScript("OnEnter", function(self)
-		if not row.data then return end
+		local data = row.data
+		if not data then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		GameTooltip:SetItemByID(row.data.writID)
+		if data.receipt then
+			GameTooltip:AddLine("Waylaid Crate + Forged Delivery Receipt")
+			GameTooltip:AddLine(("An empty crate with a receipt (%d Merchant's Favor) gives %d reputation, as often as you want: no daily limit."):format(RECEIPT_FAVOR, RECEIPT_REP), 1, 1, 1, true)
+			GameTooltip:AddLine(" ")
+			GameTooltip:AddDoubleLine("Cheapest empty crate", data.crate.name, 0.8, 0.8, 0.8, 1, 1, 1)
+			GameTooltip:AddDoubleLine("Cheapest Favor from", data.favorCrate.name, 0.8, 0.8, 0.8, 1, 1, 1)
+			GameTooltip:AddLine("The Crates button shows the crates and what their Favor costs.", 0.6, 0.6, 0.6, true)
+		else
+			GameTooltip:SetItemByID(data.writID)
+		end
 		GameTooltip:Show()
 	end)
 	row.name:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	row.name:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 	-- the item's name finds both the item and its writ ("Craftsman's Writ: <item>")
 	row.name:SetScript("OnClick", function()
-		if row.data then SearchInAH(ItemName(row.data.item)) end
+		if row.data and row.data.receipt then
+			SearchInAH(CRATE_SEARCH)
+		elseif row.data then
+			SearchInAH(ItemName(row.data.item))
+		end
 	end)
 
 	row.writ = PriceCell(row, COL_WRIT, "writ")
@@ -712,23 +1037,266 @@ local function PerRep(data)
 	if total and rep and rep > 0 then return math.floor(total * 100 / rep + 0.5) end
 end
 
+local function Ago(t)
+	local mins = math.floor((time() - t) / 60)
+	return mins < 1 and "just now" or mins < 120 and (mins .. " min ago") or (math.floor(mins / 60) .. " h ago")
+end
+
+---------------------------------------------------------------------------
+-- THE CRATE LIST: what a Merchant's Favor costs with each crate (crate + its cheapest bundle,
+-- minus the money the turn-in gives back)
+---------------------------------------------------------------------------
+crateView = CreateFrame("Frame", nil, panel)
+crateView:SetAllPoints()
+crateView:Hide()
+
+local CC_TIER, CC_NAME, CC_CRATE, CC_BUNDLE, CC_BPRICE, CC_NET, CC_PER = 4, 118, 272, 364, 488, 570, 652
+local crateHeaders = { byField = "crateSortBy", descField = "crateSortDesc", default = "per" }
+Header(crateView, crateHeaders, CC_TIER, 110, "tier", "tier (Favor)", "The crate's tier, and the Merchant's Favor a filled one gives. Grey: an estimate, not seen at a turn-in yet.")
+Header(crateView, crateHeaders, CC_NAME, 150, "name", "crate", "White crates take raw materials, green ones crafted goods. Click a name: search the auction house for the crate.")
+Header(crateView, crateHeaders, CC_CRATE, 78, "crate", "crate", "The cheapest empty crate on the auction house.", true)
+Header(crateView, crateHeaders, CC_BUNDLE, 120, "bundle", "bundle", "A crate is filled with ONE bundle of its list: this is the cheapest one. The mouse over it shows all of them.")
+Header(crateView, crateHeaders, CC_BPRICE, 78, "bprice", "bundle price", "What the cheapest bundle costs on the auction house.", true)
+Header(crateView, crateHeaders, CC_NET, 78, "net", "net", "Crate + bundle - the money the turn-in gives back (grey part of the tooltip: an estimate).", true)
+Header(crateView, crateHeaders, CC_PER, 78, "per", "per Favor", "What one Merchant's Favor costs with this crate: net / Favor.", true)
+
+-- what you have (Syndicator): free (what is worth emptying from your bags), or at its auction
+-- house price (what you could sell it for instead)
+local mineBox = CreateFrame("CheckButton", nil, crateView, "UICheckButtonTemplate")
+mineBox:SetSize(22, 22)
+mineBox:SetPoint("BOTTOMLEFT", 196, 6)
+mineBox.text = mineBox.text or mineBox.Text or mineBox:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+mineBox.text:ClearAllPoints()
+mineBox.text:SetPoint("LEFT", mineBox, "RIGHT", 1, 0)
+mineBox.text:SetText("Mine free")
+mineBox:SetScript("OnClick", function(self)
+	WritFinderDB.ownedAtAH = not self:GetChecked() or nil
+	RefreshList()
+end)
+ButtonTip(mineBox, "Mine free", "On: crates and materials you have (Syndicator: bags, bank and mail of your characters) cost nothing - what is worth filling from your bags. Off: all at the auction house price - what you could sell them for instead.")
+
+local crateScroll = CreateFrame("ScrollFrame", "WritFinderCrateScroll", crateView, "UIPanelScrollFrameTemplate")
+crateScroll:SetPoint("TOPLEFT", 10, -76)
+crateScroll:SetPoint("BOTTOMRIGHT", -32, 34)
+local crateContent = CreateFrame("Frame", nil, crateScroll)
+crateContent:SetSize(730, 10)
+crateScroll:SetScrollChild(crateContent)
+
+local crateRows = {}
+
+local function TextCell(row, x, width, right, onEnter, onClick)
+	local cell = CreateFrame("Button", nil, row)
+	cell:SetSize(width, ROW - 2)
+	cell:SetPoint("LEFT", x, 0)
+	cell.text = cell:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	cell.text:SetAllPoints()
+	cell.text:SetJustifyH(right and "RIGHT" or "LEFT")
+	cell.text:SetWordWrap(false)
+	if onClick then
+		cell:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+		cell:SetScript("OnClick", function() if row.crate then onClick(row.crate) end end)
+	end
+	if onEnter then
+		cell:SetScript("OnEnter", function(self)
+			if not row.crate then return end
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			onEnter(row.crate)
+			GameTooltip:Show()
+		end)
+		cell:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	end
+	return cell
+end
+
+local function MakeCrateRow(i)
+	local row = CreateFrame("Frame", nil, crateContent)
+	row:SetSize(730, ROW)
+	row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
+	row.bg = row:CreateTexture(nil, "BACKGROUND")
+	row.bg:SetPoint("TOPLEFT", 0, -1)
+	row.bg:SetPoint("BOTTOMRIGHT", 0, 1)
+	row.bg:SetColorTexture(1, 1, 1, 0.06)
+
+	row.tier = TextCell(row, CC_TIER, 110)
+	row.name = TextCell(row, CC_NAME, 150, false, function(c)
+		GameTooltip:SetItemByID(c.id)
+	end, function(c) SearchInAH(CRATE_PREFIX .. c.name) end)
+	row.name.text:SetFontObject("GameFontHighlight")
+	row.crate_ = TextCell(row, CC_CRATE, 78, true, function(c)
+		local cp = WritFinderDB.crates[c.name]
+		GameTooltip:AddLine(CRATE_PREFIX .. c.name)
+		if owned[c.name] then
+			GameTooltip:AddLine(("You have %d (Syndicator: bags, bank and mail of your characters). %s"):format(owned[c.name],
+				WritFinderDB.ownedAtAH and "Counted at its auction house price (Mine free is off)." or "Counted as free: you do not buy it."), 1, 0.82, 0, true)
+		end
+		GameTooltip:AddDoubleLine(("%d on the auction house"):format(cp and cp.qty or 0), cp and cp.price and Money(cp.price) or "", 1, 1, 1, 1, 1, 1)
+		GameTooltip:AddLine("Click: search for it in the auction house", 0.6, 0.6, 0.6)
+	end, function(c) SearchInAH(CRATE_PREFIX .. c.name) end)
+	row.bundle = TextCell(row, CC_BUNDLE, 120, false, function(c)
+		GameTooltip:AddLine("Bundles (one fills the crate)")
+		local _, bestI = CheapestBundle(c)
+		for i, b in ipairs(c.bundles) do
+			local m = WritFinderDB.mats[b[2]]
+			local p = BundlePrice(b)
+			local price = p and Money(p) or (m and "not on AH" or "not searched")
+			if p == 0 then
+				-- you have all of it: the auction house price only for comparison, grey
+				price = m and m.price and ("|cff808080" .. Money(m.price * b[1]) .. "|r") or "|cff808080-|r"
+			end
+			local shade = i == bestI and 1 or 0.7
+			local have = ownedMats[b[2]] and ("  |cff20ff20(you have %d)|r"):format(ownedMats[b[2]]) or ""
+			GameTooltip:AddDoubleLine(("%d %s%s"):format(b[1], b[2], have), price, shade, shade, shade, 1, 1, 1)
+		end
+		GameTooltip:AddLine(WritFinderDB.ownedAtAH and "Mine free is off: all at the auction house price."
+			or "What you have (Syndicator) is not bought: only the rest costs.", 0.6, 0.6, 0.6, true)
+		GameTooltip:AddLine("Click: search for the cheapest bundle in the auction house", 0.6, 0.6, 0.6, true)
+	end, function(c)
+		local _, bestI = CheapestBundle(c)
+		if bestI then SearchInAH(c.bundles[bestI][2]) end
+	end)
+	row.bprice = TextCell(row, CC_BPRICE, 78, true)
+	row.net = TextCell(row, CC_NET, 78, true, function(c)
+		local cash, est = CrateCash(c)
+		GameTooltip:AddLine("Filling and turning in one " .. c.name)
+		GameTooltip:AddDoubleLine((owned[c.name] and not WritFinderDB.ownedAtAH) and "Empty crate (you have it)" or "Empty crate", Cost(CratePrice(c)), 0.8, 0.8, 0.8, 1, 1, 1)
+		GameTooltip:AddDoubleLine("Cheapest bundle", Cost((CheapestBundle(c))), 0.8, 0.8, 0.8, 1, 1, 1)
+		GameTooltip:AddDoubleLine("Net", Cost(CrateNet(c)), 0.8, 0.8, 0.8, 1, 1, 1)
+		GameTooltip:AddDoubleLine("Money back" .. (est and " (estimate)" or ""), "- " .. Money(cash), 0.8, 0.8, 0.8, 1, 1, 1)
+	end)
+	-- per Favor; the mouse over it adds up the crates from the top down to this line, a click
+	-- puts what they need into an Auctionator shopping list
+	row.per = TextCell(row, CC_PER, 78, true, function(c)
+		local n, favor, cost = 0, 0, 0
+		for j = 1, i do
+			local r = crateRows[j]
+			if r and r:IsShown() and r.crate and CrateNet(r.crate) then
+				n, favor, cost = n + 1, favor + CrateFavor(r.crate), cost + CrateNet(r.crate)
+			end
+		end
+		GameTooltip:AddLine(("The crates from the top down to %s"):format(c.name))
+		GameTooltip:AddDoubleLine("Crates", n, 0.8, 0.8, 0.8, 1, 1, 1)
+		GameTooltip:AddDoubleLine("Merchant's Favor", favor, 0.8, 0.8, 0.8, 1, 1, 1)
+		GameTooltip:AddDoubleLine("Cost (net)", Cost(cost), 0.8, 0.8, 0.8, 1, 1, 1)
+		GameTooltip:AddDoubleLine(("Receipts (%d Favor each)"):format(RECEIPT_FAVOR), ("%d = %d rep"):format(math.floor(favor / RECEIPT_FAVOR), math.floor(favor / RECEIPT_FAVOR) * RECEIPT_REP), 0.8, 0.8, 0.8, 1, 1, 1)
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddLine("Click: search for all these crates and bundles in Auctionator (a temporary shopping list; what you have is left out)", 0.6, 0.6, 0.6, true)
+	end, function()
+		local api = Auctionator and Auctionator.API and Auctionator.API.v1
+		if not (api and api.MultiSearchAdvanced) then SetStatus("This needs Auctionator.") return end
+		if not ahOpen() then SetStatus("Open the auction house first.") return end
+		local crateNeed, matNeed, order = {}, {}, {}
+		for j = 1, i do
+			local r = crateRows[j]
+			local c = r and r:IsShown() and r.crate
+			if c and CrateNet(c) then
+				if not owned[c.name] then crateNeed[c.name] = (crateNeed[c.name] or 0) + 1 end
+				local _, bestI = CheapestBundle(c)
+				local b = c.bundles[bestI]
+				if not matNeed[b[2]] then order[#order + 1] = b[2] end
+				matNeed[b[2]] = (matNeed[b[2]] or 0) + b[1]
+			end
+		end
+		local terms = {}
+		for name, n in pairs(crateNeed) do
+			terms[#terms + 1] = { searchString = CRATE_PREFIX .. name, isExact = true, quantity = n }
+		end
+		for _, name in ipairs(order) do
+			local n = matNeed[name] - (ownedMats[name] or 0) -- what you have is not bought
+			if n > 0 then terms[#terms + 1] = { searchString = name, isExact = true, quantity = n } end
+		end
+		if #terms == 0 then SetStatus("You have all of it already.") return end
+		local ok = pcall(api.MultiSearchAdvanced, "Writ Finder", terms)
+		if not ok then SetStatus("Auctionator did not take the search.") end
+	end)
+
+	crateRows[i] = row
+	return row
+end
+
+RefreshCrates = function(filter)
+	mineBox:SetChecked(not WritFinderDB.ownedAtAH)
+	local sortBy, desc = UpdateArrows(crateHeaders)
+	local Key = ({
+		tier = function(c) return TIER_ORDER[c.tier] * 10 + c.quality end,
+		name = function(c) return c.name end,
+		crate = CratePrice,
+		bundle = function(c) local _, i = CheapestBundle(c) return i and c.bundles[i][2] end,
+		bprice = function(c) return (CheapestBundle(c)) end,
+		net = CrateNet,
+		per = PerFavor,
+	})[sortBy] or PerFavor
+
+	local list = {}
+	for _, c in ipairs(CRATES) do
+		local match = filter == "" or c.name:lower():find(filter, 1, true) or c.tier:lower():find(filter, 1, true)
+		if not match then
+			for _, b in ipairs(c.bundles) do
+				if b[2]:lower():find(filter, 1, true) then match = true break end
+			end
+		end
+		if match and not WritFinderDB.hideTier[c.tier] then list[#list + 1] = c end
+	end
+	table.sort(list, function(a, b)
+		local ka, kb = Key(a), Key(b)
+		if ka ~= nil and kb ~= nil and ka ~= kb then
+			if desc then return ka > kb else return ka < kb end
+		elseif (ka == nil) ~= (kb == nil) then
+			return ka ~= nil
+		end
+		return a.name < b.name
+	end)
+
+	for i, c in ipairs(list) do
+		local row = crateRows[i] or MakeCrateRow(i)
+		row.crate = c
+		local favor, est = CrateFavor(c)
+		row.tier.text:SetText(c.tier .. " " .. (est and "|cff808080" or "") .. "(" .. favor .. ")" .. (est and "|r" or ""))
+		row.name.text:SetText((c.quality == 2 and "|cff1eff00" or "|cffffffff") .. c.name .. "|r")
+		row.crate_.text:SetText((owned[c.name] and not WritFinderDB.ownedAtAH) and ("|cffffd100have %d|r"):format(owned[c.name]) or Money(CratePrice(c)))
+		local bundle, bestI = CheapestBundle(c)
+		local b = bestI and c.bundles[bestI]
+		row.bundle.text:SetText(b and (((ownedMats[b[2]] and "|cffffd100" or "") .. "%d %s|r"):format(b[1], b[2])) or "|cff808080-|r")
+		row.bprice.text:SetText(bundle == 0 and "|cff20ff20have all|r" or Money(bundle))
+		row.net.text:SetText(CrateNet(c) and Cost(CrateNet(c)) or "")
+		row.per.text:SetText(PerFavor(c) and Cost(PerFavor(c)) or "")
+		row:Show()
+	end
+	for i = #list + 1, #crateRows do crateRows[i]:Hide() end
+	crateContent:SetHeight(math.max(10, #list * ROW))
+
+	-- bottom line: the cheapest Favor, and what reputation costs through receipts
+	local best, bestC = BestFavor()
+	local line = ReceiptLine()
+	if best then
+		standingText:SetText(("Favor %s (%s)%s"):format(Cost(best), bestC.name,
+			line and (" · 100 rep: " .. Cost(math.floor((line.writPrice + line.itemPrice) * 100 / RECEIPT_REP + 0.5))) or ""))
+	else
+		standingText:SetText("Click Search to get the crate and material prices.")
+	end
+	if not scan then
+		SetStatus(WritFinderDB.crateTime and ("Crates searched %s."):format(Ago(WritFinderDB.crateTime)) or "")
+	end
+end
+
 RefreshList = function()
 	if not panel:IsVisible() or not WritFinderDB then return end
+	UpdateOwned()
 	scanButton:SetText(scan and "Stop" or "Search")
 	for tier, box in pairs(tierBoxes) do box:SetChecked(not WritFinderDB.hideTier[tier]) end
-	local sortBy, desc = WritFinderDB.sortBy or "per", WritFinderDB.sortDesc
-	for _, h in ipairs(headers) do
-		h.arrow:SetShown(h.key == sortBy)
-		if h.key == sortBy then
-			h.arrow:ClearAllPoints()
-			if h.right then
-				h.arrow:SetPoint("RIGHT", h, "RIGHT", -h.text:GetStringWidth() - 3, 0)
-			else
-				h.arrow:SetPoint("LEFT", h, "LEFT", h.text:GetStringWidth() + 3, 0)
-			end
-			if desc then h.arrow:SetTexCoord(0, 0.5625, 1, 0) else h.arrow:SetTexCoord(0, 0.5625, 0, 1) end
-		end
+	local crates = WritFinderDB.view == "crates"
+	for v, b in pairs(viewButtons) do
+		if (v == "crates") == crates then b:LockHighlight() else b:UnlockHighlight() end
 	end
+	writView:SetShown(not crates)
+	crateView:SetShown(crates)
+	standingText:SetPoint("BOTTOMLEFT", crates and 290 or 200, 12) -- crates: right of the Mine free tick
+	local filter = (search:GetText() or ""):lower():match("^%s*(.-)%s*$")
+	if crates then
+		RefreshCrates(filter)
+		return
+	end
+
+	local sortBy, desc = UpdateArrows(headers)
 	local Key = ({
 		tier = function(d) return d.tier and TIER_ORDER[d.tier] end,
 		name = function(d) return d.item end,
@@ -739,8 +1307,10 @@ RefreshList = function()
 		day = PerRep, -- the day column adds up in the order shown: sorting by it = by the price of reputation
 	})[sortBy] or PerRep
 
-	local filter = (search:GetText() or ""):lower():match("^%s*(.-)%s*$")
 	local list = {}
+	-- reputation without a daily limit: an empty crate with a receipt bought for Merchant's Favor
+	local receipt = ReceiptLine()
+	if receipt and (filter == "" or receipt.item:lower():find(filter, 1, true)) then list[1] = receipt end
 	for _, data in ipairs(WritFinderDB.rows) do
 		if not data.tier then data.tier = TierOf(data.writID) end -- was not loaded at the search
 		if not (data.tier and WritFinderDB.hideTier[data.tier])
@@ -775,7 +1345,10 @@ RefreshList = function()
 		-- adding up, from the top: only writs with a price and a known reputation, not turned in today
 		local total, repValue = Total(data), RepOf(data)
 		local done = DoneToday(data)
-		if done then
+		if data.receipt then
+			row.cum = nil -- no daily limit: not added up
+			row.day.text:SetText("|cff808080no limit|r")
+		elseif done then
 			row.cum = nil
 			row.day.text:SetText("|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t |cff20ff20done|r")
 		elseif total and repValue then
@@ -788,15 +1361,16 @@ RefreshList = function()
 		end
 		local repValue, estimate = RepOf(data)
 		-- "Expert (125)"; the reputation grey when not seen yet for this writ, only for another of its tier
-		row.tier:SetText((data.tier or "?") .. (repValue
+		row.tier:SetText((data.receipt and "Crate" or data.tier or "?") .. (repValue
 			and (" " .. (estimate and "|cff808080" or "") .. "(" .. repValue .. ")" .. (estimate and "|r" or "")) or ""))
 		local count = NEED_COUNT[data.item]
-		row.name.text:SetText(count and (data.item .. " |cffffd100x" .. count .. "|r") or data.item)
+		row.name.text:SetText(data.receipt and ("|cff40c0ff" .. data.item .. "|r")
+			or count and (data.item .. " |cffffd100x" .. count .. "|r") or data.item)
 		-- turned in today: the whole line faded (only the green "done" stays bright); it can be
 		-- done again only after the daily reset
 		local fade = done and 0.4 or 1
 		for _, part in ipairs({ row.tier, row.name, row.writ, row.item, row.total, row.per }) do part:SetAlpha(fade) end
-		row.writ.text:SetText(Money(data.writPrice))
+		row.writ.text:SetText(data.receipt and Cost(data.writPrice) or Money(data.writPrice))
 		if data.itemPrice then
 			row.item.text:SetText(Money(data.itemPrice))
 		elseif data.checked then
@@ -804,8 +1378,9 @@ RefreshList = function()
 		else
 			row.item.text:SetText("|cff808080...|r")
 		end
-		row.total.text:SetText(Total(data) and Money(Total(data)) or "")
-		row.per.text:SetText(PerRep(data) and Money(PerRep(data)) or "")
+		row.item.text:SetText(data.receipt and Cost(data.itemPrice) or row.item.text:GetText())
+		row.total.text:SetText(Total(data) and Cost(Total(data)) or "")
+		row.per.text:SetText(PerRep(data) and Cost(PerRep(data)) or "")
 		row:Show()
 	end
 	for i = #list + 1, #rows do rows[i]:Hide() end
@@ -821,9 +1396,7 @@ RefreshList = function()
 
 	if not scan then
 		if WritFinderDB.time then
-			local mins = math.floor((time() - WritFinderDB.time) / 60)
-			SetStatus(("%d writs, searched %s."):format(#WritFinderDB.rows,
-				mins < 1 and "just now" or mins < 120 and (mins .. " min ago") or (math.floor(mins / 60) .. " h ago")))
+			SetStatus(("%d writs, searched %s."):format(#WritFinderDB.rows, Ago(WritFinderDB.time)))
 		elseif not status:GetText() or status:GetText() == "" then
 			SetStatus("Open the auction house and click Search.")
 		end
@@ -883,6 +1456,10 @@ ah:SetScript("OnEvent", function(self, event, arg1)
 			WritFinderDB.hideTier = WritFinderDB.hideTier or {}
 			WritFinderDB.repByItem = WritFinderDB.repByItem or {} -- writ item -> reputation seen at its turn-in
 			WritFinderDB.repByTier = WritFinderDB.repByTier or {} -- tier -> reputation of the last writ of it turned in
+			WritFinderDB.crates = WritFinderDB.crates or {} -- crate name -> { price, qty } of the last search
+			WritFinderDB.mats = WritFinderDB.mats or {} -- material name -> { price (one), qty } of the last search
+			WritFinderDB.crateFavor = WritFinderDB.crateFavor or {} -- crate name -> Favor seen at its turn-in
+			WritFinderDB.crateCash = WritFinderDB.crateCash or {} -- crate name -> money seen at its turn-in
 			WritFinderDB.history = WritFinderDB.history or {} -- writ item -> { { t, writ, item }, ... } of the last searches
 		end
 	elseif event == "AUCTION_HOUSE_SHOW" then
