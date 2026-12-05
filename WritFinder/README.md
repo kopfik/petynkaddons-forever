@@ -4,6 +4,8 @@
 
 Writ Finder is a World of Warcraft addon for the Forever client. A Craftsman's Writ asks for one crafted item and gives reputation, once a day per writ. Writs and items are both on the auction house, at different prices. Writ Finder searches them all and lists them by what 100 reputation costs, the cheapest first. A second list does the same for Waylaid Crates and the Merchant's Favor they give.
 
+![Writ Finder: the writs by the price of 100 reputation, with the tooltip of a writ](../docs/WritFinder/writs.png)
+
 ---
 
 **Project status:** Early version (0.1).
@@ -34,6 +36,9 @@ Open the auction house and click the **Writs** tab (`/writs` opens the last resu
 - **a day**: each writ can be turned in once a day. This adds up the reputation from the top of the list down to that line. The mouse over it shows the cost and how many days that takes to the next standing and to Exalted. A click puts all those writs and items into an Auctionator shopping list.
 - Writs turned in today are faded, with a green **done**, at the end.
 - **Waylaid Crate + Receipt** (blue line): an empty crate with a Forged Delivery Receipt (15 Merchant's Favor) gives 50 reputation without a daily limit. Writs above it are cheaper reputation.
+- The mouse over a price shows the prices of the last 10 searches.
+
+![The prices of the last searches](../docs/WritFinder/writs-history.png)
 
 **Crates**
 
@@ -41,6 +46,10 @@ Open the auction house and click the **Writs** tab (`/writs` opens the last resu
 - **net**: crate + bundle - the money the turn-in gives back. **per Favor**: net / Merchant's Favor. Green **+**: you get money (you have the crate and the bundle).
 - **Mine free** (with Syndicator): crates and materials you have cost nothing. Off: all at the auction house price, to see whether selling them would be better.
 - **Shift + click** a crate: buy the crates missing to use all your material of its bundle. **Shift + click** a bundle: buy the material missing to fill all your crates of that kind. A click on **per Favor**: a shopping list of all crates and bundles from the top down to that line.
+
+![The crates by the price of one Merchant's Favor, with the tooltip of a crate](../docs/WritFinder/crates.png)
+
+![The bundles of a crate, and how many of each material you have](../docs/WritFinder/crates-bundles.png)
 
 Click a column header to sort by it, again for the other way round. The ticks and the search field filter the lines.
 
