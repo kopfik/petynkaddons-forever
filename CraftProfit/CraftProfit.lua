@@ -444,7 +444,7 @@ local function MakeRow(i)
 			GameTooltip:AddLine(("Seen on the auction house on %d of the last days%s"):format(days,
 				available and (", " .. available .. " at the last scan") or ""), 0.8, 0.8, 0.8, true)
 		end
-		GameTooltip:AddLine("Click: search for it · Shift + click: buy the materials of one craft (Auctionator)", 0.6, 0.6, 0.6, true)
+		GameTooltip:AddLine("Click: open the recipe in the profession window (at the auction house: also search for it) · Shift + click: buy the materials of one craft (Auctionator)", 0.6, 0.6, 0.6, true)
 		GameTooltip:Show()
 	end)
 	row.name:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -460,7 +460,14 @@ local function MakeRow(i)
 			end
 			ShoppingList(terms)
 		else
-			ShoppingList({ { searchString = ItemName(r.out), isExact = true } })
+			-- the profession window, at this recipe
+			if row.recipeID and C_TradeSkillUI and C_TradeSkillUI.OpenRecipe and not InCombatLockdown() then
+				pcall(C_TradeSkillUI.OpenRecipe, row.recipeID)
+			end
+			-- and at the auction house its price there
+			if AuctionHouseFrame and AuctionHouseFrame:IsShown() then
+				ShoppingList({ { searchString = ItemName(r.out), isExact = true } })
+			end
 		end
 	end)
 	row.cost = Cell(row, C_COST, 88, true)
@@ -493,12 +500,12 @@ RefreshList = function()
 
 	local filter = (search:GetText() or ""):lower():match("^%s*(.-)%s*$")
 	local list, count = {}, 0
-	for _, r in pairs(me.recipes) do
+	for id, r in pairs(me.recipes) do
 		do
 			local prof = r.prof
 			count = count + 1
 			local name = ItemName(r.out)
-			local e = { prof = prof, r = r, name = name, cost = RecipeCost(r), sells = RecipeSells(r) }
+			local e = { id = id, prof = prof, r = r, name = name, cost = RecipeCost(r), sells = RecipeSells(r) }
 			e.profit = e.cost and e.sells and e.sells - e.cost
 			e.margin = Margin(r)
 			e.supply = Supply(r.out)
@@ -520,7 +527,7 @@ RefreshList = function()
 
 	for i, e in ipairs(list) do
 		local row = rows[i] or MakeRow(i)
-		row.recipe = e.r
+		row.recipe, row.recipeID = e.r, e.id
 		row.prof:SetText(e.prof)
 		local made = Made(e.r)
 		row.name.text:SetText(made > 1 and (e.name .. (" |cffffd100x%s|r"):format(made)) or e.name)
