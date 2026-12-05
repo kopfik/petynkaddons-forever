@@ -1,0 +1,709 @@
+-- Craft Profit
+-- Lists the recipes of this character's professions by what crafting them earns:
+--   the auction house price of the product (minus the auction house cut)
+--   - the price of the materials (the cheaper of auction house and vendor).
+-- Recipes are read when a profession window is opened, auction house prices come from
+-- Auctionator's price database (its scans and searches), vendor prices from every merchant
+-- window opened (all its goods are read at once, no paging needed).
+
+local ADDON_NAME = ...
+local AH_CUT = 0.05 -- the auction house keeps 5 % of a sale
+local CALLER = "Craft Profit" -- our name for the Auctionator API
+
+-- on restricted maps the game hides some values from addons ("secret" values)
+local function Secret(v) return issecretvalue ~= nil and issecretvalue(v) end
+
+local function Money(copper)
+	if not copper then return "|cff808080-|r" end
+	if copper < 0 then return "|cffff4040-|r" .. GetMoneyString(-copper, true) end
+	return GetMoneyString(copper, true)
+end
+
+local me -- this character's saved data: { recipes = { [recipeID] = recipe (with .prof) } }
+
+---------------------------------------------------------------------------
+-- PRICES
+---------------------------------------------------------------------------
+local FRESH = 3600 -- a price from our own Search is used for an hour, then Auctionator's again (its full scan)
+
+local function AuctionPrice(itemID)
+	local own = itemID and CraftProfitDB.ah[itemID]
+	if own and own.price and time() - own.t < FRESH then return own.price end
+	local api = Auctionator and Auctionator.API and Auctionator.API.v1
+	if not (api and api.GetAuctionPriceByItemID and itemID) then return nil end
+	local ok, price = pcall(api.GetAuctionPriceByItemID, CALLER, itemID)
+	if ok and type(price) == "number" and price > 0 then return price end
+end
+
+-- the cheapest way to get one of a material: price, and where ("AH" or "vendor")
+local function MaterialPrice(itemID)
+	local ah, vendor = AuctionPrice(itemID), CraftProfitDB.vendor[itemID]
+	if vendor and (not ah or vendor <= ah) then return vendor, "vendor" end
+	if ah then return ah, "AH" end
+end
+
+-- what the materials of one craft cost; nil (and the first material without a price) when one is unknown
+local function RecipeCost(r)
+	local total = 0
+	for _, m in ipairs(r.reagents) do
+		local price = MaterialPrice(m[1])
+		if not price then return nil, m[1] end
+		total = total + price * m[2]
+	end
+	return total
+end
+
+local function Made(r) return (r.qmin + r.qmax) / 2 end -- products of one craft (some recipes make a few)
+
+-- what the products of one craft bring on the auction house, after its cut
+local function RecipeSells(r)
+	local price = AuctionPrice(r.out)
+	if price then return math.floor(price * Made(r) * (1 - AH_CUT) + 0.5) end
+end
+
+local function Profit(r)
+	local cost, sells = RecipeCost(r), RecipeSells(r)
+	if cost and sells then return sells - cost end
+end
+
+local function Margin(r)
+	local cost, profit = RecipeCost(r), Profit(r)
+	if profit and cost and cost > 0 then return math.floor(profit * 100 / cost + 0.5) end
+end
+
+-- Auctionator's history of the product: how many were on the auction house at its last scan,
+-- and on how many of the last days it was seen
+local function Supply(itemID)
+	local own = CraftProfitDB.ah[itemID]
+	if own and time() - own.t < FRESH then return own.qty, nil end
+	local db = Auctionator and Auctionator.Database
+	if not (db and db.GetPriceHistory) then return nil end
+	local ok, history = pcall(db.GetPriceHistory, db, tostring(itemID))
+	if not ok or type(history) ~= "table" or #history == 0 then return nil end
+	return history[1].available, #history
+end
+
+---------------------------------------------------------------------------
+-- READING THE RECIPES of the open profession window (only this character's own)
+---------------------------------------------------------------------------
+local RefreshList -- defined with the window
+
+local function ScanProfession()
+	local ui = C_TradeSkillUI
+	if not (me and ui and ui.GetRecipeSchematic and ui.GetRecipeInfo) then return end
+	if (ui.IsTradeSkillLinked and ui.IsTradeSkillLinked()) or (ui.IsTradeSkillGuild and ui.IsTradeSkillGuild())
+		or (ui.IsNPCCrafting and ui.IsNPCCrafting()) then return end
+	local getIDs = ui.GetAllRecipeIDs or ui.GetFilteredRecipeIDs
+	local ok, ids = pcall(getIDs)
+	if not ok or type(ids) ~= "table" then return end
+	for _, id in ipairs(ids) do
+		local info = ui.GetRecipeInfo(id)
+		local s = info and info.learned and ui.GetRecipeSchematic(id, false)
+		-- only recipes that make an item (enchants and the like are not sold on the auction house)
+		if s and s.outputItemID then
+			local r = { name = s.name or info.name, out = s.outputItemID, qmin = s.quantityMin or 1, qmax = s.quantityMax or 1, reagents = {} }
+			for _, slot in ipairs(s.reagentSlotSchematics or {}) do
+				local reagent = slot.reagents and slot.reagents[1]
+				if reagent and reagent.itemID and slot.required ~= false then
+					r.reagents[#r.reagents + 1] = { reagent.itemID, slot.quantityRequired or 1 }
+				end
+			end
+			-- the profession of the recipe itself (the window may already show another one)
+			local pinfo = ui.GetProfessionInfoByRecipeID and ui.GetProfessionInfoByRecipeID(id)
+			local prof = pinfo and ((pinfo.parentProfessionName and pinfo.parentProfessionName ~= "" and pinfo.parentProfessionName)
+				or pinfo.professionName)
+			if prof and prof ~= "" and not Secret(prof) then
+				r.prof = prof
+				me.recipes[id] = r
+			end
+		end
+	end
+	RefreshList()
+end
+
+---------------------------------------------------------------------------
+-- VENDOR PRICES: every merchant window opened is read
+---------------------------------------------------------------------------
+local function ReadMerchant()
+	local n = GetMerchantNumItems and GetMerchantNumItems() or 0
+	for i = 1, n do
+		local itemID = GetMerchantItemID and GetMerchantItemID(i)
+		local price, stack, extended
+		if C_MerchantFrame and C_MerchantFrame.GetItemInfo then
+			local info = C_MerchantFrame.GetItemInfo(i)
+			if info then price, stack, extended = info.price, info.stackCount, info.hasExtendedCost end
+		elseif GetMerchantItemInfo then
+			local _
+			_, _, price, stack, _, _, _, extended = GetMerchantItemInfo(i)
+		end
+		-- only goods bought with money (not with tokens or other items)
+		if itemID and price and price > 0 and not extended and not Secret(price) then
+			local each = math.floor(price / math.max(stack or 1, 1) + 0.5)
+			local known = CraftProfitDB.vendor[itemID]
+			if not known or each < known then CraftProfitDB.vendor[itemID] = each end
+		end
+	end
+	RefreshList()
+end
+
+---------------------------------------------------------------------------
+-- THE WINDOW (/cprofit)
+---------------------------------------------------------------------------
+local window = CreateFrame("Frame", "CraftProfitWindow", UIParent, "ButtonFrameTemplate")
+window:Hide()
+window:SetSize(780, 520)
+window:SetPoint("CENTER")
+window:SetToplevel(true)
+window:SetMovable(true)
+window:SetClampedToScreen(true)
+window:EnableMouse(true)
+window:RegisterForDrag("LeftButton")
+window:SetScript("OnDragStart", window.StartMoving)
+window:SetScript("OnDragStop", window.StopMovingOrSizing)
+tinsert(UISpecialFrames, "CraftProfitWindow") -- Esc closes it
+if ButtonFrameTemplate_HidePortrait then ButtonFrameTemplate_HidePortrait(window) end
+if ButtonFrameTemplate_HideButtonBar then ButtonFrameTemplate_HideButtonBar(window) end
+if window.SetTitle then
+	window:SetTitle("Craft Profit")
+elseif CraftProfitWindowTitleText then
+	CraftProfitWindowTitleText:SetText("Craft Profit")
+end
+
+-- everything of the list is on this panel; it moves between the window and the auction house tab
+local panel = CreateFrame("Frame", "CraftProfitPanel", window)
+panel:SetAllPoints()
+local tabPage -- the page of the Crafting tab on the auction house (when there is one)
+
+local function Dock(host)
+	panel:SetParent(host)
+	panel:ClearAllPoints()
+	if host == window then
+		panel:SetAllPoints()
+	else
+		-- inside the auction house window: under its title, down to its money line
+		panel:SetPoint("TOPLEFT", AuctionHouseFrame, "TOPLEFT", 4, -2)
+		panel:SetPoint("BOTTOMRIGHT", AuctionHouseFrame, "BOTTOMRIGHT", -4, 0)
+	end
+	panel:Show()
+	RefreshList()
+end
+window:SetScript("OnShow", function() Dock(window) end)
+
+local function ButtonTip(button, title, text)
+	button:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_TOP")
+		GameTooltip:AddLine(title)
+		GameTooltip:AddLine(text, 1, 1, 1, true)
+		GameTooltip:Show()
+	end)
+	button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+local function Tick(x, label, tip, onClick)
+	local box = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+	box:SetSize(24, 24)
+	box:SetPoint("TOPLEFT", x, -28)
+	box.text = box.text or box.Text or box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	box.text:ClearAllPoints()
+	box.text:SetPoint("LEFT", box, "RIGHT", 2, 0)
+	box.text:SetText(label)
+	box:SetScript("OnClick", onClick)
+	ButtonTip(box, label, tip)
+	return box
+end
+
+local profitBox = Tick(80, "Only profit", "Show only the recipes that earn something.", function(self)
+	CraftProfitDB.onlyProfit = self:GetChecked() or nil
+	RefreshList()
+end)
+local knownBox = Tick(196, "Only known prices", "Hide the recipes whose product or a material has no price yet.", function(self)
+	CraftProfitDB.onlyKnown = self:GetChecked() or nil
+	RefreshList()
+end)
+
+-- text filter: the product's name or the profession
+local search = CreateFrame("EditBox", "CraftProfitSearch", panel, "SearchBoxTemplate")
+search:SetSize(180, 20)
+search:SetPoint("TOPRIGHT", -40, -30)
+search:SetAutoFocus(false)
+search:HookScript("OnTextChanged", function() RefreshList() end)
+
+-- bottom right (bottom left is the money line of the auction house)
+local status = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+status:SetPoint("BOTTOMRIGHT", -16, 12)
+status:SetPoint("LEFT", 200, 0)
+status:SetJustifyH("RIGHT")
+status:SetWordWrap(false)
+
+---------------------------------------------------------------------------
+-- SEARCH: fresh auction house prices of the products and materials of the lines shown, one
+-- search per item, one after another (the auction house lets addons search only now and then)
+---------------------------------------------------------------------------
+local shown = {} -- the lines of the list as shown (filled by RefreshList)
+local scan -- { queue = { { id, name } }, pos, waiting, heard }
+
+local function ahOpen() return AuctionHouseFrame and AuctionHouseFrame:IsShown() end
+
+local scanButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+scanButton:SetSize(90, 22)
+scanButton:SetPoint("BOTTOMRIGHT", -12, 6)
+scanButton:SetText("Search")
+status:ClearAllPoints()
+status:SetPoint("RIGHT", scanButton, "LEFT", -10, 0)
+status:SetWidth(470) -- from right of the money line to the button
+
+local function FinishScan(text)
+	scan = nil
+	scanButton:SetText("Search")
+	RefreshList()
+	if text then status:SetText(text) end
+end
+
+local NextQuery
+local function Collect()
+	local step = scan.queue[scan.pos]
+	local found = { qty = 0, t = time() }
+	for _, r in ipairs(C_AuctionHouse.GetBrowseResults()) do
+		if r.itemKey.itemID == step[1] then
+			if not found.price or r.minPrice < found.price then found.price = r.minPrice end
+			found.qty = found.qty + (r.totalQuantity or 0)
+		end
+	end
+	CraftProfitDB.ah[step[1]] = found -- no price: not on the auction house now
+	scan.pos = scan.pos + 1
+	if scan.pos % 10 == 0 then RefreshList() end
+	NextQuery()
+end
+
+NextQuery = function()
+	if not scan then return end
+	if not ahOpen() then FinishScan("Stopped: the auction house was closed.") return end
+	local step = scan.queue[scan.pos]
+	if not step then FinishScan(("Searched %d items."):format(#scan.queue)) return end
+	if not C_AuctionHouse.IsThrottledMessageSystemReady() then C_Timer.After(0.3, NextQuery) return end
+	status:SetText(("Searching %d / %d: %s"):format(scan.pos, #scan.queue, step[2]))
+	scan.waiting = true
+	C_AuctionHouse.SendBrowseQuery({ searchString = step[2], sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } },
+		filters = {}, itemClassFilters = {} })
+	local pos = scan.pos
+	C_Timer.After(10, function() -- no full answer in time: take what is there
+		if scan and scan.waiting and scan.pos == pos then scan.waiting = false Collect() end
+	end)
+end
+
+local function StartScan()
+	if scan then FinishScan("Stopped.") return end
+	if not ahOpen() then status:SetText("Open the auction house first.") return end
+	local queue, seen = {}, {}
+	local function Add(id)
+		local name = id and not seen[id] and C_Item.GetItemNameByID(id)
+		if name then
+			seen[id] = true
+			queue[#queue + 1] = { id, name }
+		end
+	end
+	for _, e in ipairs(shown) do
+		Add(e.r.out)
+		for _, m in ipairs(e.r.reagents) do
+			if CraftProfitDB.vendor[m[1]] == nil then Add(m[1]) end -- vendor goods need no search
+		end
+	end
+	if #queue == 0 then status:SetText("Nothing to search.") return end
+	scan = { queue = queue, pos = 1 }
+	scanButton:SetText("Stop")
+	NextQuery()
+end
+scanButton:SetScript("OnClick", StartScan)
+ButtonTip(scanButton, "Search", "Searches the auction house for the products and materials of the lines shown (use the filters to search fewer). About a second per item. These prices are used for an hour, then Auctionator's again (after a full scan its prices are fresh for everything). Click again to stop.")
+
+local ahEvents = CreateFrame("Frame")
+ahEvents:RegisterEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+ahEvents:RegisterEvent("AUCTION_HOUSE_BROWSE_RESULTS_ADDED")
+ahEvents:RegisterEvent("AUCTION_HOUSE_BROWSE_FAILURE")
+ahEvents:SetScript("OnEvent", function(self, event)
+	if not (scan and scan.waiting) then return end
+	if event == "AUCTION_HOUSE_BROWSE_FAILURE" then
+		scan.waiting = false
+		scan.pos = scan.pos + 1
+		C_Timer.After(0.5, NextQuery)
+		return
+	end
+	-- the results come in parts: wait until all are here and nothing new came for a moment
+	if not C_AuctionHouse.HasFullBrowseResults() then C_AuctionHouse.RequestMoreBrowseResults() end
+	scan.heard = (scan.heard or 0) + 1
+	local heard, pos = scan.heard, scan.pos
+	C_Timer.After(0.6, function()
+		if scan and scan.waiting and scan.pos == pos and scan.heard == heard and C_AuctionHouse.HasFullBrowseResults() then
+			scan.waiting = false
+			Collect()
+		end
+	end)
+end)
+
+local C_PROF, C_NAME, C_COST, C_SELLS, C_PROFIT, C_MARGIN, C_SUPPLY = 4, 96, 316, 406, 496, 586, 640
+
+-- the column headers; a click sorts by that column, a second click the other way round
+local headers = {}
+local function Header(x, width, key, text, tip, right)
+	local h = CreateFrame("Button", nil, panel)
+	h:SetSize(width, 16)
+	h:SetPoint("TOPLEFT", 10 + x, -58)
+	h.text = h:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+	h.text:SetAllPoints()
+	h.text:SetJustifyH(right and "RIGHT" or "LEFT")
+	h.text:SetText(text)
+	h:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	h.arrow = h:CreateTexture(nil, "OVERLAY")
+	h.arrow:SetTexture("Interface\\Buttons\\UI-SortArrow")
+	h.arrow:SetSize(9, 8)
+	h:SetScript("OnClick", function()
+		if CraftProfitDB.sortBy == key then
+			CraftProfitDB.sortDesc = not CraftProfitDB.sortDesc or nil
+		else
+			-- money columns start with the biggest, names with A
+			CraftProfitDB.sortBy, CraftProfitDB.sortDesc = key, (key ~= "prof" and key ~= "name" and key ~= "cost") or nil
+		end
+		RefreshList()
+	end)
+	ButtonTip(h, text, tip .. "\n\nClick: sort by this column, click again: the other way round.")
+	h.key, h.right = key, right
+	headers[#headers + 1] = h
+end
+Header(C_PROF, 90, "prof", "profession", "The profession of the recipe.")
+Header(C_NAME, 216, "name", "product", "What the recipe makes (x3: a craft makes 3). The mouse over it shows the materials and their prices.")
+Header(C_COST, 88, "cost", "materials", "The materials of one craft, each at the cheaper of auction house and vendor.", true)
+Header(C_SELLS, 88, "sells", "sells for", "The products of one craft at the auction house price, minus its 5 % cut.", true)
+Header(C_PROFIT, 88, "profit", "profit", "Sells for - materials.", true)
+Header(C_MARGIN, 50, "margin", "%", "Profit in % of the materials.", true)
+Header(C_SUPPLY, 60, "supply", "on AH", "How many were on the auction house at Auctionator's last scan. Many: it may sell slowly.", true)
+
+local scroll = CreateFrame("ScrollFrame", "CraftProfitScroll", panel, "UIPanelScrollFrameTemplate")
+scroll:SetPoint("TOPLEFT", 10, -76)
+scroll:SetPoint("BOTTOMRIGHT", -32, 30)
+local content = CreateFrame("Frame", nil, scroll)
+content:SetSize(710, 10)
+scroll:SetScrollChild(content)
+
+-- a search in the auction house: Auctionator's shopping tab when there is one
+local function ShoppingList(terms)
+	local api = Auctionator and Auctionator.API and Auctionator.API.v1
+	if not (api and api.MultiSearchAdvanced) then status:SetText("This needs Auctionator.") return end
+	if not (AuctionHouseFrame and AuctionHouseFrame:IsShown()) then status:SetText("Open the auction house first.") return end
+	if not pcall(api.MultiSearchAdvanced, CALLER, terms) then status:SetText("Auctionator did not take the search.") end
+end
+
+local function ItemName(itemID)
+	return (C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(itemID)) or ("item " .. itemID)
+end
+
+local ROW = 20
+local rows = {}
+
+local function Cell(row, x, width, right)
+	local fs = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	fs:SetPoint("LEFT", x, 0)
+	fs:SetSize(width, ROW - 2)
+	fs:SetJustifyH(right and "RIGHT" or "LEFT")
+	fs:SetWordWrap(false)
+	return fs
+end
+
+local function MakeRow(i)
+	local row = CreateFrame("Frame", nil, content)
+	row:SetSize(710, ROW)
+	row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
+	row.bg = row:CreateTexture(nil, "BACKGROUND")
+	row.bg:SetPoint("TOPLEFT", 0, -1)
+	row.bg:SetPoint("BOTTOMRIGHT", 0, 1)
+	row.bg:SetColorTexture(1, 1, 1, 0.06)
+
+	row.prof = Cell(row, C_PROF, 90)
+	-- the product: tooltip with the materials; click searches it, shift + click buys the materials
+	row.name = CreateFrame("Button", nil, row)
+	row.name:SetSize(214, ROW - 2)
+	row.name:SetPoint("LEFT", C_NAME, 0)
+	row.name.text = row.name:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	row.name.text:SetAllPoints()
+	row.name.text:SetJustifyH("LEFT")
+	row.name.text:SetWordWrap(false)
+	row.name:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+	row.name:SetScript("OnEnter", function(self)
+		local r = row.recipe
+		if not r then return end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:SetItemByID(r.out)
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddLine("|cffffd100Craft Profit|r · one craft")
+		for _, m in ipairs(r.reagents) do
+			local price, where = MaterialPrice(m[1])
+			GameTooltip:AddDoubleLine(("%d %s"):format(m[2], ItemName(m[1])),
+				price and (Money(price * m[2]) .. " |cff808080" .. where .. "|r") or "|cffff4040no price|r", 1, 1, 1, 1, 1, 1)
+		end
+		local available, days = Supply(r.out)
+		if days then
+			GameTooltip:AddLine(("Seen on the auction house on %d of the last days%s"):format(days,
+				available and (", " .. available .. " at the last scan") or ""), 0.8, 0.8, 0.8, true)
+		end
+		GameTooltip:AddLine("Click: search for it · Shift + click: buy the materials of one craft (Auctionator)", 0.6, 0.6, 0.6, true)
+		GameTooltip:Show()
+	end)
+	row.name:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	row.name:SetScript("OnClick", function()
+		local r = row.recipe
+		if not r then return end
+		if IsShiftKeyDown() then
+			local terms = {}
+			for _, m in ipairs(r.reagents) do
+				if select(2, MaterialPrice(m[1])) ~= "vendor" then -- vendor goods are bought at the merchant
+					terms[#terms + 1] = { searchString = ItemName(m[1]), isExact = true, quantity = m[2] }
+				end
+			end
+			ShoppingList(terms)
+		else
+			ShoppingList({ { searchString = ItemName(r.out), isExact = true } })
+		end
+	end)
+	row.cost = Cell(row, C_COST, 88, true)
+	row.sells = Cell(row, C_SELLS, 88, true)
+	row.profit = Cell(row, C_PROFIT, 88, true)
+	row.margin = Cell(row, C_MARGIN, 50, true)
+	row.supply = Cell(row, C_SUPPLY, 60, true)
+	rows[i] = row
+	return row
+end
+
+RefreshList = function()
+	if not panel:IsVisible() or not me then return end
+	profitBox:SetChecked(CraftProfitDB.onlyProfit and true or false)
+	knownBox:SetChecked(CraftProfitDB.onlyKnown and true or false)
+
+	local sortBy, desc = CraftProfitDB.sortBy, CraftProfitDB.sortDesc
+	for _, h in ipairs(headers) do
+		h.arrow:SetShown(h.key == sortBy)
+		if h.key == sortBy then
+			h.arrow:ClearAllPoints()
+			if h.right then
+				h.arrow:SetPoint("RIGHT", h, "RIGHT", -h.text:GetStringWidth() - 3, 0)
+			else
+				h.arrow:SetPoint("LEFT", h, "LEFT", h.text:GetStringWidth() + 3, 0)
+			end
+			if desc then h.arrow:SetTexCoord(0, 0.5625, 1, 0) else h.arrow:SetTexCoord(0, 0.5625, 0, 1) end
+		end
+	end
+
+	local filter = (search:GetText() or ""):lower():match("^%s*(.-)%s*$")
+	local list, count = {}, 0
+	for _, r in pairs(me.recipes) do
+		do
+			local prof = r.prof
+			count = count + 1
+			local name = ItemName(r.out)
+			local e = { prof = prof, r = r, name = name, cost = RecipeCost(r), sells = RecipeSells(r) }
+			e.profit = e.cost and e.sells and e.sells - e.cost
+			e.margin = Margin(r)
+			e.supply = Supply(r.out)
+			local show = filter == "" or name:lower():find(filter, 1, true) or prof:lower():find(filter, 1, true)
+			if CraftProfitDB.onlyProfit and not (e.profit and e.profit > 0) then show = false end
+			if CraftProfitDB.onlyKnown and not e.profit then show = false end
+			if show then list[#list + 1] = e end
+		end
+	end
+	table.sort(list, function(a, b)
+		local ka, kb = a[sortBy], b[sortBy]
+		if ka ~= nil and kb ~= nil and ka ~= kb then
+			if desc then return ka > kb else return ka < kb end
+		elseif (ka == nil) ~= (kb == nil) then
+			return ka ~= nil
+		end
+		return a.name < b.name
+	end)
+
+	for i, e in ipairs(list) do
+		local row = rows[i] or MakeRow(i)
+		row.recipe = e.r
+		row.prof:SetText(e.prof)
+		local made = Made(e.r)
+		row.name.text:SetText(made > 1 and (e.name .. (" |cffffd100x%s|r"):format(made)) or e.name)
+		row.cost:SetText(Money(e.cost))
+		row.sells:SetText(Money(e.sells))
+		row.profit:SetText(e.profit and ((e.profit > 0 and "|cff20ff20" or "") .. Money(e.profit) .. "|r") or "")
+		row.margin:SetText(e.margin and (e.margin .. " %") or "")
+		row.supply:SetText(e.supply or "")
+		row:Show()
+	end
+	for i = #list + 1, #rows do rows[i]:Hide() end
+	content:SetHeight(math.max(10, #list * ROW))
+	shown = list
+	if scan then return end -- the status line shows the search
+
+	if count == 0 then
+		status:SetText("Open your profession windows once: their recipes are read then.")
+	elseif not (Auctionator and Auctionator.API) then
+		status:SetText("Auction house prices need Auctionator.")
+	else
+		status:SetText(("%d recipes, %d shown. Prices: your Search (an hour), else Auctionator; vendors you opened."):format(count, #list))
+	end
+end
+
+---------------------------------------------------------------------------
+-- EVENTS
+---------------------------------------------------------------------------
+local pending -- the profession list changes in bursts: read it once, a moment after the last
+local events = CreateFrame("Frame")
+events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("TRADE_SKILL_SHOW")
+events:RegisterEvent("TRADE_SKILL_LIST_UPDATE")
+events:RegisterEvent("MERCHANT_SHOW")
+events:RegisterEvent("MERCHANT_UPDATE")
+events:SetScript("OnEvent", function(self, event, arg1)
+	if event == "ADDON_LOADED" then
+		if arg1 ~= ADDON_NAME then return end
+		CraftProfitDB = CraftProfitDB or {}
+		CraftProfitDB.vendor = CraftProfitDB.vendor or {} -- itemID -> price of one at a merchant
+		CraftProfitDB.ah = CraftProfitDB.ah or {} -- itemID -> { price, qty, t } of our own Search
+		CraftProfitDB.chars = CraftProfitDB.chars or {}
+		if not CraftProfitDB.sortBy then CraftProfitDB.sortBy, CraftProfitDB.sortDesc = "profit", true end -- the biggest profit first
+		local key = UnitName("player") .. "-" .. (GetRealmName() or "")
+		CraftProfitDB.chars[key] = CraftProfitDB.chars[key] or {}
+		me = CraftProfitDB.chars[key]
+		me.professions = nil -- version 0.1 before 2026-12-05 kept recipes under the wrong profession: read anew
+		me.recipes = me.recipes or {}
+	elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" then
+		if pending then return end
+		pending = true
+		C_Timer.After(0.5, function()
+			pending = nil
+			ScanProfession()
+		end)
+	elseif event == "MERCHANT_SHOW" or event == "MERCHANT_UPDATE" then
+		ReadMerchant()
+	end
+end)
+
+---------------------------------------------------------------------------
+-- THE CRAFTING TAB ON THE AUCTION HOUSE (next to the Auctionator tabs), made with the LibAHTab
+-- library that Auctionator brings; without it the list is only in its window (/cprofit)
+---------------------------------------------------------------------------
+local LIB_TAB_ID = "CraftProfit"
+local function MakeAHTab()
+	if tabPage or not AuctionHouseFrame then return end
+	local lib = LibStub and LibStub("LibAHTab-1-0", true)
+	if not lib or lib:DoesIDExist(LIB_TAB_ID) then return end
+	tabPage = CreateFrame("Frame", "CraftProfitTabPage", AuctionHouseFrame)
+	tabPage:SetAllPoints()
+	tabPage:SetScript("OnShow", function()
+		window:Hide()
+		Dock(tabPage)
+	end)
+	lib:CreateTab(LIB_TAB_ID, tabPage, "Crafting", "Craft Profit")
+end
+local ahWatch = CreateFrame("Frame")
+ahWatch:RegisterEvent("AUCTION_HOUSE_SHOW")
+-- a moment later, so the tab comes after those of Auctionator and Writ Finder
+ahWatch:SetScript("OnEvent", function() C_Timer.After(0.1, MakeAHTab) end)
+
+SLASH_CRAFTPROFIT1 = "/cprofit"
+SLASH_CRAFTPROFIT2 = "/craftprofit"
+SlashCmdList.CRAFTPROFIT = function()
+	-- at the auction house: its Crafting tab; elsewhere: the window
+	local lib = LibStub and LibStub("LibAHTab-1-0", true)
+	if tabPage and lib and AuctionHouseFrame and AuctionHouseFrame:IsShown() then
+		lib:SetSelected(LIB_TAB_ID)
+		return
+	end
+	window:SetShown(not window:IsShown())
+end
+
+---------------------------------------------------------------------------
+-- NEW VERSION NOTICE (the same in all of these addons). Every copy of this addon in your guild and
+-- in your group (party, raid) tells its version in a hidden addon message (players do not see
+-- these). Who hears a newer one than its own gets ONE line in the chat. Who has a newer one and hears an older one tells its
+-- version back, so the news reaches also those who log in later. Nothing is downloaded or run:
+-- the message is read only as a version number, and the line in the chat is our own text.
+-- The version is "## Version" in the .toc: raise it with every release.
+---------------------------------------------------------------------------
+do
+	local ADDON_NAME, TITLE = "CraftProfit", "Craft Profit"
+	local PREFIX = "CraftProfit"  -- addon message prefix (at most 16 characters)
+	local REPO_URL = "https://github.com/kopfik/petynkaddons-forever"
+	local MY_VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version")) or "0"
+	local toldNewer          -- the newer version was already told in this session
+	local lastSameHeard = {} -- channel -> when someone there last told the same version as ours (then we need not tell it)
+	local replyQueued = {}   -- channel -> we are about to tell our version back there
+
+	-- "1.10" -> { 1, 10 }; nil when it is not a version number
+	local function ParseVersion(v)
+		if type(v) ~= "string" or Secret(v) or #v > 15 or not v:match("^%d+[%.%d]*$") then return nil end
+		local parts = {}
+		for n in v:gmatch("%d+") do parts[#parts + 1] = tonumber(n) end
+		return parts
+	end
+
+	-- -1 = a older than b, 0 = the same, 1 = newer
+	local function CompareVersions(a, b)
+		for i = 1, math.max(#a, #b) do
+			local x, y = a[i] or 0, b[i] or 0
+			if x ~= y then return x > y and 1 or -1 end
+		end
+		return 0
+	end
+
+	-- the group you are in: an instance group (dungeon finder, battleground), a raid or a party
+	local function GroupChannel()
+		if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT" end
+		if IsInRaid() then return "RAID" end
+		if IsInGroup() then return "PARTY" end
+	end
+
+	local CHANNELS = { GUILD = true, PARTY = true, RAID = true, INSTANCE_CHAT = true } -- where we tell our version
+	local lastSent = {} -- channel -> when we last told our version there (at most once a minute)
+	local function SendVersion(channel)
+		if not CHANNELS[channel] or not (C_ChatInfo and C_ChatInfo.SendAddonMessage) then return end
+		if lastSent[channel] and GetTime() - lastSent[channel] < 60 then return end
+		lastSent[channel] = GetTime()
+		pcall(C_ChatInfo.SendAddonMessage, PREFIX, "v:" .. MY_VERSION, channel)
+	end
+
+	local function OnVersionMessage(text, channel)
+		if type(text) ~= "string" or Secret(text) or Secret(channel) then return end
+		local theirs, mine = ParseVersion(text:match("^v:(.+)$")), ParseVersion(MY_VERSION)
+		if not theirs or not mine then return end
+		local cmp = CompareVersions(theirs, mine)
+		if cmp > 0 and not toldNewer then
+			toldNewer = true
+			print(TITLE .. ": a newer version " .. table.concat(theirs, ".") .. " is out (you have " .. MY_VERSION
+				.. "). Download it from " .. REPO_URL)
+		elseif cmp == 0 then
+			lastSameHeard[channel] = GetTime()
+		elseif cmp < 0 and CHANNELS[channel] and not replyQueued[channel] and GetTime() - (lastSameHeard[channel] or 0) > 60 then
+			-- they have an older one: tell ours back, after a random moment, and only when nobody
+			-- else with our version has told it meanwhile (so ten players do not all answer at once)
+			replyQueued[channel] = true
+			local asked = GetTime()
+			C_Timer.After(2 + math.random() * 8, function()
+				replyQueued[channel] = nil
+				if (lastSameHeard[channel] or 0) < asked then SendVersion(channel) end
+			end)
+		end
+	end
+
+	local versionWatch = CreateFrame("Frame")
+	if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
+		C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
+		versionWatch:RegisterEvent("CHAT_MSG_ADDON")
+		versionWatch:RegisterEvent("PLAYER_ENTERING_WORLD")
+		versionWatch:RegisterEvent("GROUP_JOINED")
+	end
+	versionWatch:SetScript("OnEvent", function(self, event, prefix, text, channel)
+		if event == "PLAYER_ENTERING_WORLD" then
+			-- once after login, when the guild is known
+			self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+			C_Timer.After(15, function() if IsInGuild() then SendVersion("GUILD") end end)
+		elseif event == "GROUP_JOINED" then
+			-- joined a party or a raid: tell those in it, a moment later (when the group is known)
+			C_Timer.After(5, function() SendVersion(GroupChannel()) end)
+		elseif not Secret(prefix) and prefix == PREFIX then
+			OnVersionMessage(text, channel)
+		end
+	end)
+end

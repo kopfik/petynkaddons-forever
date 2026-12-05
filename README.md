@@ -8,6 +8,7 @@ Each addon is its own folder and works on its own: install all of them, or only 
 |---|---|
 | [Buff Checker](BuffChecker/README.md) | Your own action bar whose buttons know whether their buff is on. |
 | [Cooldown Tracker](CooldownTracker/README.md) | Follows long cooldowns - Mooncloth, transmutes, any spell or item - on all your characters, and shows when they are ready, like the quest tracker. |
+| [Craft Profit](CraftProfit/README.md) | Lists the recipes of your professions by the profit of crafting them: auction house price of the product minus the materials. |
 | [Custom Counter](CustomCounter/README.md) | Follows how much you have of something (items, gold, currencies, skills, reputations) and keeps your progress towards a goal on the screen, like the quest tracker. |
 | [DisenchantTooltip](DisenchantTooltip/README.md) | Remembers what your disenchanted items turned into, and shows it in their tooltip. |
 | [FireBlast2IceLance](FireBlast2IceLance/README.md) | Shows the Ice Lance icon instead of Fire Blast in Blizzard's Cooldown Manager. |
@@ -28,7 +29,7 @@ Click an addon's name for its full description, screenshot and how to use it.
 ## Install
 
 1. Download this repository (on the web page: **Code / Download ZIP**, then unpack it).
-2. Copy the addon folders you want (`BuffChecker`, `CooldownTracker`, `CustomCounter`, `DisenchantTooltip`, `FireBlast2IceLance`, `KillCounter`, `MailBank`, `WritFinder`) into `World of Warcraft/_forever_/Interface/AddOns/`. The `docs` folder is not needed.
+2. Copy the addon folders you want (`BuffChecker`, `CooldownTracker`, `CraftProfit`, `CustomCounter`, `DisenchantTooltip`, `FireBlast2IceLance`, `KillCounter`, `MailBank`, `WritFinder`) into `World of Warcraft/_forever_/Interface/AddOns/`. The `docs` folder is not needed.
 3. Start the game. A new addon folder is not found by `/reload`, the game has to be started again (or log out to the character select screen and back in).
 4. On the character screen, under **AddOns**, check that the addons are enabled.
 
