@@ -1937,8 +1937,42 @@ local function NextStep()
 	end
 end
 
+-- the world map opened on the zone of a place
+local function ShowOnMap(step)
+	if not (step and step.mapID and WorldMapFrame) or InCombatLockdown() then return end
+	if not WorldMapFrame:IsShown() then ShowUIPanel(WorldMapFrame) end
+	WorldMapFrame:SetMapID(step.mapID)
+end
+
+-- TOMTOM ("With TomTom"): all places of the route as TomTom waypoints, its arrow to the next one.
+-- They are not cleared when you get there (TomTom would then point to the closest one, not to the
+-- next of the route): a turn-in removes its waypoint and turns the arrow to the next place.
+local useTomTom -- the route goes to TomTom too (after "With TomTom", until /reload)
+local function TomTomTitle(s) return ("Writ: %s - %s"):format(s.npc, s.item) end
+local function TomTomArrow(step)
+	if TomTom and step and step.tt then TomTom:SetCrazyArrow(step.tt, TomTom.profile.arrow.arrival, TomTomTitle(step)) end
+end
+local function TomTomClear()
+	for _, s in ipairs(route or {}) do
+		if s.tt and TomTom then TomTom:RemoveWaypoint(s.tt) end
+		s.tt = nil
+	end
+end
+local function TomTomRoute()
+	if not (TomTom and TomTom.AddWaypoint) then return end
+	TomTomClear()
+	for _, s in ipairs(route or {}) do
+		if s.mapID and not s.done then
+			s.tt = TomTom:AddWaypoint(s.mapID, s.x, s.y, { title = TomTomTitle(s), from = "Writ Finder",
+				persistent = false, crazy = false, cleardistance = 0, silent = true })
+		end
+	end
+	TomTomArrow(NextStep())
+end
+
 -- makes the route from where you stand now
 local function MakeRoute()
+	TomTomClear()
 	route = {}
 	local byCont, unknown, doneToday = {}, {}, {}
 	for item in pairs(CarriedWrits()) do
@@ -1995,6 +2029,7 @@ local function MakeRoute()
 		for _, s in ipairs(doneToday) do s.done = true route[#route + 1] = s end
 	end
 	WaypointTo(NextStep())
+	if useTomTom then TomTomRoute() end
 end
 
 -- the window
@@ -2019,6 +2054,17 @@ routeAgain:SetPoint("BOTTOMRIGHT", -10, 8)
 routeAgain:SetText("From here again")
 routeAgain:SetScript("OnClick", function() MakeRoute() RefreshRoute() end)
 ButtonTip(routeAgain, "From here again", "Makes the route again from where you stand now, with the writs you carry now.")
+local routeTomTom = CreateFrame("Button", nil, routeWindow, "UIPanelButtonTemplate")
+routeTomTom:SetSize(110, 22)
+routeTomTom:SetPoint("RIGHT", routeAgain, "LEFT", -4, 0)
+routeTomTom:SetText("With TomTom")
+routeTomTom:SetScript("OnClick", function()
+	useTomTom = true
+	TomTomRoute()
+	print("Writ Finder: the route is in TomTom, its arrow points to the next place.")
+end)
+ButtonTip(routeTomTom, "With TomTom", "Puts all places of the route into TomTom (on the map and the minimap) and turns its arrow to the next one. After a turn-in its waypoint goes away and the arrow turns to the next place.")
+routeWindow:HookScript("OnShow", function() routeTomTom:SetShown(TomTom and TomTom.AddWaypoint and true or false) end)
 local routeTotal = routeWindow:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 routeTotal:SetPoint("BOTTOMLEFT", 14, 14)
 
@@ -2044,6 +2090,8 @@ RefreshRoute = function()
 			row:SetScript("OnClick", function(self)
 				if self.step and self.step.mapID then
 					WaypointTo(self.step)
+					TomTomArrow(self.step)
+					ShowOnMap(self.step)
 					print(("Writ Finder: waypoint set - %s, %s"):format(self.step.npc, self.step.zone))
 				end
 			end)
@@ -2096,8 +2144,11 @@ routeWatch:SetScript("OnEvent", function(_, _, questID)
 	for _, s in ipairs(route) do
 		if s.questID == questID and not s.done then
 			s.done = true
+			if s.tt and TomTom then TomTom:RemoveWaypoint(s.tt) end
+			s.tt = nil
 			local nextStep = NextStep()
 			WaypointTo(nextStep)
+			TomTomArrow(nextStep)
 			if nextStep then
 				print(("Writ Finder: next - %s, %s (%s)"):format(nextStep.zone, nextStep.npc, nextStep.item))
 			else
@@ -2113,6 +2164,7 @@ local function OpenRoute()
 	MakeRoute()
 	RefreshRoute()
 	routeWindow:Show()
+	ShowOnMap(NextStep())
 end
 
 ---------------------------------------------------------------------------
