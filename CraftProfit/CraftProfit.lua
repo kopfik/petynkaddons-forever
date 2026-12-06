@@ -303,7 +303,7 @@ status:SetWordWrap(false)
 -- asks for a batch of items at once (by their item keys), batch after batch (the auction house lets
 -- addons search only now and then).
 ---------------------------------------------------------------------------
-local BATCH = 100 -- items in one search
+local BATCH = 100 -- items in one search; tested: 100 is fine, 758 at once disconnects you from the server
 local shown = {} -- the lines of the list as shown (filled by RefreshList)
 local scan -- { queue = { itemID, ... }, pos (first item of the batch), waiting, heard }
 
