@@ -720,7 +720,7 @@ local function PlaceSideTabs()
 		end
 	end
 end
-local function MakeSideTab(iconItemID, tooltip, onClick)
+local function MakeSideTab(icon, tooltip, onClick) -- icon: an item ID (its icon) or a texture path
 	if not AuctionHouseFrameTabSideBar then
 		AuctionHouseFrameTabSideBar = CreateFrame("Frame", nil, AuctionHouseFrame)
 		AuctionHouseFrameTabSideBar:SetWidth(1)
@@ -733,7 +733,7 @@ local function MakeSideTab(iconItemID, tooltip, onClick)
 	local tab = CreateFrame("Frame", nil, bar, "LargeSideTabButtonTemplate")
 	tab.petynk = true
 	tab.tooltipText = tooltip
-	tab.Icon:SetTexture(C_Item.GetItemIconByID(iconItemID) or 134400)
+	tab.Icon:SetTexture(type(icon) == "string" and icon or C_Item.GetItemIconByID(icon) or 134400)
 	tab.Icon:SetSize(24, 24)
 	tab:SetCustomOnMouseUpHandler(function(_, button, upInside)
 		if button == "LeftButton" and upInside ~= false then onClick() end
@@ -763,7 +763,8 @@ local function MakeAHTab()
 	local bottom = lib:GetButton(LIB_TAB_ID)
 	bottom:SetWidth(1)
 	bottom:Hide()
-	local side = MakeSideTab(248702, "Craft Profit", function() lib:SetSelected(LIB_TAB_ID) end) -- a green Waylaid Crate
+	-- the icon of the Professions tab on the side of Blizzard's profession window
+	local side = MakeSideTab("Interface/ICONS/INV_SideTab_Professions_c60", "Craft Profit", function() lib:SetSelected(LIB_TAB_ID) end)
 	tabPage:HookScript("OnShow", function() side:SetChecked(true) end)
 	tabPage:HookScript("OnHide", function() side:SetChecked(false) end)
 end
