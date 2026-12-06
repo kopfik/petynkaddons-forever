@@ -1706,6 +1706,10 @@ ah:SetScript("OnEvent", function(self, event, arg1)
 			WritFinderDB.crates = WritFinderDB.crates or {} -- crate name -> { price, qty } of the last search
 			WritFinderDB.mats = WritFinderDB.mats or {} -- material name -> { price (one), qty } of the last search
 			WritFinderDB.ids = WritFinderDB.ids or {} -- writ item / material name -> item ID (for the searches in batches)
+			WritFinderDB.travel = WritFinderDB.travel or {} -- the travel log (see TRAVEL LOG)
+			for _, k in ipairs({ "flights", "nodes", "legs", "ports" }) do
+				WritFinderDB.travel[k] = WritFinderDB.travel[k] or {}
+			end
 			WritFinderDB.crateFavor = WritFinderDB.crateFavor or {} -- crate name -> Favor seen at its turn-in
 			WritFinderDB.crateCash = WritFinderDB.crateCash or {} -- crate name -> money seen at its turn-in
 			WritFinderDB.history = WritFinderDB.history or {}
@@ -2168,6 +2172,163 @@ local function OpenRoute()
 end
 
 ---------------------------------------------------------------------------
+-- TRAVEL LOG, measured in the background for a better route later (nothing to click):
+--   * flights: from, to and how many seconds (from picking the destination to the landing)
+--   * flight masters: where they stand and which ones you know (read when the flight map opens)
+--   * ways on the ground between the points of a journey (a landing, a writ turn-in, taking a
+--     flight, a portal or the hearthstone): seconds and the straight distance in yards
+--   * portals and the hearthstone: how long from the cast to the arrival
+-- /writs travel shows what is measured.
+---------------------------------------------------------------------------
+local ShowTravel
+do -- (a block: the file has as many local names as Lua allows)
+local LEG_MAX = 20 * 60 -- a way on the ground longer than this is not travel (you did something else)
+local LEGS_KEPT = 300
+local here -- the last point of the journey: { label, at (GetTime), cont, wx, wy }
+local taxiFrom -- the flight master you stand at (from the flight map)
+local flight -- the flight on the way: { from, to, at }
+local port -- a portal or the hearthstone on the way: { label, at }
+
+local writOfQuest = {}
+for item, questID in pairs(WRIT_QUEST) do writOfQuest[questID] = item end
+
+local function PlayerWorld()
+	local mapID = C_Map.GetBestMapForUnit("player")
+	local pos = mapID and C_Map.GetPlayerMapPosition(mapID, "player")
+	if pos and not Secret(pos.x) then return WorldPos(mapID, pos.x, pos.y) end
+end
+
+-- a new start of the journey, without a way on the ground to it (after a flight or a portal)
+local function StartAt(label)
+	local cont, wx, wy = PlayerWorld()
+	here = { label = label, at = GetTime(), cont = cont, wx = wx, wy = wy }
+end
+
+-- you got to a point of the journey: the way on the ground from the last point is kept
+local function Reached(label)
+	local T = WritFinderDB and WritFinderDB.travel
+	if not T then return end
+	local now = GetTime()
+	local cont, wx, wy = PlayerWorld()
+	if here and here.label ~= label and now - here.at <= LEG_MAX then
+		local leg = { from = here.label, to = label, s = math.floor(now - here.at + 0.5), t = time() }
+		if cont and here.cont == cont then
+			leg.yd = math.floor(math.sqrt((wx - here.wx) ^ 2 + (wy - here.wy) ^ 2) + 0.5)
+		end
+		table.insert(T.legs, leg)
+		while #T.legs > LEGS_KEPT do table.remove(T.legs, 1) end
+	end
+	here = { label = label, at = now, cont = cont, wx = wx, wy = wy }
+end
+
+-- a time measured again: the number of times and the sum (the average is sum / n)
+local function AddTime(list, key, seconds)
+	local e = list[key] or { n = 0, sum = 0 }
+	list[key] = e
+	e.n, e.sum, e.last = e.n + 1, e.sum + seconds, seconds
+end
+
+-- the landing: watched every half second while flying (no event for it comes on Forever)
+local function Landed()
+	local T = WritFinderDB and WritFinderDB.travel
+	if not (T and flight) then return end
+	local seconds = math.floor(GetTime() - flight.at + 0.5)
+	if flight.from and seconds > 5 then AddTime(T.flights, flight.from .. " > " .. flight.to, seconds) end
+	taxiFrom = flight.to
+	StartAt("FP:" .. flight.to)
+	flight = nil
+end
+
+if TakeTaxiNode then
+	hooksecurefunc("TakeTaxiNode", function(slot)
+		local to = TaxiNodeName and TaxiNodeName(slot)
+		if not to then return end
+		if taxiFrom then Reached("FP:" .. taxiFrom) end
+		local f = { from = taxiFrom, to = to, at = GetTime() }
+		flight = f
+		local ticker
+		ticker = C_Timer.NewTicker(0.5, function()
+			if flight ~= f then ticker:Cancel(); return end -- another flight, a portal or a reload
+			if UnitOnTaxi("player") then f.flying = true
+			elseif f.flying then ticker:Cancel(); Landed()
+			elseif GetTime() - f.at > 15 then ticker:Cancel(); flight = nil end -- did not take off
+		end)
+	end)
+end
+
+local travelWatch = CreateFrame("Frame")
+travelWatch:RegisterEvent("TAXIMAP_OPENED")
+travelWatch:RegisterEvent("QUEST_TURNED_IN")
+travelWatch:RegisterEvent("PLAYER_ENTERING_WORLD")
+travelWatch:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+travelWatch:SetScript("OnEvent", function(_, event, a1, a2, a3)
+	local T = WritFinderDB and WritFinderDB.travel
+	if not T then return end
+	if event == "TAXIMAP_OPENED" then
+		-- where you stand, the old way (works also when the map below does not)
+		for i = 1, (NumTaxiNodes and NumTaxiNodes() or 0) do
+			if TaxiNodeGetType(i) == "CURRENT" then taxiFrom = TaxiNodeName(i) end
+		end
+		local mapID = GetTaxiMapID and GetTaxiMapID()
+		local ok, nodes = pcall(C_TaxiMap.GetAllTaxiNodes, mapID)
+		if not (ok and type(nodes) == "table") then return end
+		for _, n in ipairs(nodes) do
+			if n.name and n.position then
+				local cont, wx, wy = WorldPos(mapID, n.position.x, n.position.y)
+				T.nodes[n.name] = { cont = cont, wx = wx, wy = wy,
+					known = n.state ~= Enum.FlightPathState.Unreachable }
+				if n.state == Enum.FlightPathState.Current then taxiFrom = n.name end
+			end
+		end
+	elseif event == "QUEST_TURNED_IN" then
+		local item = writOfQuest[a1]
+		if item then Reached("writ:" .. item) end
+	elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+		local spellID = a3
+		local name = spellID and C_Spell.GetSpellName(spellID)
+		if not name or Secret(name) then return end
+		if spellID == 8690 or name:match("^Teleport") or name:match("^Portal") then -- 8690 = Hearthstone
+			local label = name
+			if spellID == 8690 then label = "Hearthstone (" .. (GetBindLocation() or "?") .. ")" end
+			Reached("cast:" .. label)
+			port = { label = label, at = GetTime() }
+			taxiFrom = nil
+		end
+	elseif event == "PLAYER_ENTERING_WORLD" then
+		if port and GetTime() - port.at < 120 then
+			AddTime(T.ports, port.label, math.floor(GetTime() - port.at + 0.5))
+			local label = "arrive:" .. port.label
+			C_Timer.After(1, function() StartAt(label) end) -- the position is known a moment after the loading screen
+		end
+		port = nil
+		if not a1 and not a2 then return end -- a login or /reload: the journey starts again
+		here, taxiFrom, flight = nil, nil, nil
+	end
+end)
+
+ShowTravel = function()
+	local T = WritFinderDB.travel
+	local nNodes, nKnown, nFlights = 0, 0, 0
+	for _, n in pairs(T.nodes) do
+		nNodes = nNodes + 1
+		if n.known then nKnown = nKnown + 1 end
+	end
+	for _ in pairs(T.flights) do nFlights = nFlights + 1 end
+	print(("Writ Finder travel log: %d flight masters (%d known), %d flights, %d ways on the ground."):format(nNodes, nKnown, nFlights, #T.legs))
+	for key, e in pairs(T.flights) do
+		print(("  flight %s: %d s (%dx)"):format(key, e.sum / e.n, e.n))
+	end
+	for key, e in pairs(T.ports) do
+		print(("  %s: %d s to the arrival (%dx)"):format(key, e.sum / e.n, e.n))
+	end
+	for i = math.max(1, #T.legs - 9), #T.legs do
+		local l = T.legs[i]
+		print(("  ground %s -> %s: %d s%s"):format(l.from, l.to, l.s, l.yd and (", " .. l.yd .. " yd") or ""))
+	end
+end
+end -- of the TRAVEL LOG block
+
+---------------------------------------------------------------------------
 -- TOOLTIPS: on a writ what it asks for and gives; on an item a writ asks for, which writ; on a
 -- crate its bundles; on a material, which crates take it (so you do not sell it by mistake)
 ---------------------------------------------------------------------------
@@ -2273,6 +2434,10 @@ SLASH_WRITFINDER2 = "/writfinder"
 SlashCmdList.WRITFINDER = function(msg)
 	if (msg or ""):match("^%s*route") then
 		OpenRoute()
+		return
+	end
+	if (msg or ""):match("^%s*travel") then
+		ShowTravel()
 		return
 	end
 	-- at the auction house: its Writs tab; elsewhere: the window
