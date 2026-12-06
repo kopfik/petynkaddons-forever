@@ -1193,7 +1193,12 @@ RefreshList = function()
 	addCharButton:SetEnabled(not BuffCheckerDB.chars[charKey])
 	removeCharButton:SetEnabled(char ~= nil)
 	copyCharButton:SetEnabled(char ~= nil and selected ~= charKey) -- grey on yourself
-	for i, entry in ipairs(list) do
+	-- the ticked lines on top, the others under them; each part keeps the order of the list (= of the icons)
+	local function Ticked(e) return spec and spec.watch[Key(e)] and true or false end
+	local shown = {}
+	for _, e in ipairs(list) do if Ticked(e) then shown[#shown + 1] = e end end
+	for _, e in ipairs(list) do if not Ticked(e) then shown[#shown + 1] = e end end
+	for i, entry in ipairs(shown) do
 		local row = rows[i]
 		if not row then
 			row = CreateFrame("Frame", nil, content)
@@ -1212,6 +1217,7 @@ RefreshList = function()
 				end
 				spec.watch[Key(row.entry)] = self:GetChecked() and true or nil
 				if selected == charKey then Rebuild() end
+				RefreshList() -- the line moves to the ticked or the unticked part
 			end)
 
 			-- the icon and the four click slots: drop a spell (spellbook) or an item (bags) on them
@@ -1302,13 +1308,16 @@ RefreshList = function()
 				RefreshList()
 			end)
 
-			-- arrows: swap this line with its neighbour (order in the list = order of the icons)
+			-- arrows: swap this line with its neighbour in the window (order in the list = order of the icons)
 			local function Move(step)
 				local char = selected and BuffCheckerDB.chars[selected]
-				if not char then return end
-				local l, from = char.list, row.index
-				local to = from + step
-				if to < 1 or to > #l then return end
+				local other = row.neighbour and row.neighbour[step]
+				if not char or not other then return end
+				local l, from, to = char.list
+				for n, e in ipairs(l) do
+					if e == row.entry then from = n elseif e == other then to = n end
+				end
+				if not (from and to) then return end
 				l[from], l[to] = l[to], l[from]
 				Rebuild()
 				RefreshList()
@@ -1359,9 +1368,13 @@ RefreshList = function()
 		end
 		local check = Resolve(entry)
 		row.entry = entry
-		row.index = i
-		row.up:SetEnabled(i > 1)
-		row.down:SetEnabled(i < #list)
+		-- the arrows move a line only within its part (ticked / unticked)
+		local above, below = shown[i - 1], shown[i + 1]
+		if above and Ticked(above) ~= Ticked(entry) then above = nil end
+		if below and Ticked(below) ~= Ticked(entry) then below = nil end
+		row.neighbour = { [-1] = above, [1] = below }
+		row.up:SetEnabled(above ~= nil)
+		row.down:SetEnabled(below ~= nil)
 		row.box:SetChecked(spec and spec.watch[Key(entry)] and true or false)
 		local slots = SlotsFor(spec, entry)
 		local fixed, base = nil, FALLBACK_ICON
