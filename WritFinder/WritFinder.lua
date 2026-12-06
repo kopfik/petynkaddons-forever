@@ -10,6 +10,7 @@ local WRIT_SEARCH = "Craftsman's Writ"
 local WRIT_PREFIX = "Craftsman's Writ: "
 local TIER_ORDER = { Apprentice = 1, Journeyman = 2, Expert = 3, Artisan = 4, Master = 5 }
 local QUERY_TIMEOUT = 10 -- seconds to wait for the answer to one search
+local BATCH = 100 -- items of known ID in one search; tested in Craft Profit: 100 is fine, 758 at once disconnects you
 -- reputation of a writ, until one of that tier is turned in and its real reputation is seen
 local DEFAULT_TIER_REP = { Journeyman = 75, Expert = 125, Artisan = 200 } -- seen in the game, 2026-12-05
 -- writs that ask for more than one of their item (all 149 writ quests checked on wowhead, 2026-12-05)
@@ -323,8 +324,10 @@ end
 
 ---------------------------------------------------------------------------
 -- THE SEARCH
--- One search for "Craftsman's Writ", then one search for the item of each writ, one after
--- another (the auction house lets addons search only now and then).
+-- One search for "Craftsman's Writ", then the items of the writs (for crates: all crates, then
+-- the materials). Items whose ID is known (seen in an earlier search) go first, BATCH of them in
+-- one search; the others are searched by name one after another, and their ID is kept for the
+-- next time (the auction house lets addons search only now and then).
 ---------------------------------------------------------------------------
 local scan -- the running search: { queue = {...}, pos, writs = {name -> row}, waiting, sentAt }
 local RefreshList, SetStatus, RefreshCrates, crateView, SetWaypoint -- defined further down
@@ -366,10 +369,64 @@ local function Finish(text)
 	RefreshList()
 end
 
+-- the item ID of a writ item or a material, when known (false when not)
+local function StepID(step)
+	if step.id == nil then
+		step.id = WritFinderDB.ids[step.text]
+			or (C_Item.GetItemInfoInstant and C_Item.GetItemInfoInstant(step.text)) or false
+	end
+	return step.id
+end
+
+-- a material: the cheapest one of the results that count
+local function TakeMat(step, results, counts)
+	local m = { qty = 0 }
+	for _, r in ipairs(results) do
+		if counts(r) then
+			m.id = r.itemKey.itemID
+			if not m.price or r.minPrice < m.price then m.price = r.minPrice end
+			m.qty = m.qty + (r.totalQuantity or 0)
+		end
+	end
+	WritFinderDB.mats[step.text] = m -- no price: not on the auction house
+	if m.id then WritFinderDB.ids[step.text] = m.id end
+end
+
+-- the item of a writ: the price of all the writ asks for, from the results that count
+local function TakeItem(step, results, counts)
+	local row = step.row
+	local count = NEED_COUNT[row.item] or 1
+	row.itemPrice, row.itemQty, row.itemID, row.itemCount = nil, 0, nil, count
+	for _, r in ipairs(results) do
+		if counts(r) then
+			if not row.itemPrice or r.minPrice * count < row.itemPrice then
+				row.itemPrice, row.itemID = r.minPrice * count, r.itemKey.itemID
+			end
+			row.itemQty = row.itemQty + (r.totalQuantity or 0)
+		end
+	end
+	row.checked = true
+	if row.itemID then WritFinderDB.ids[step.text] = row.itemID end
+end
+
 -- the answer to the current search came: take what we need from it
 local function Collect(results, tries)
 	local step = scan and scan.queue[scan.pos]
 	if not step then return end
+	-- a batch of items by their ID: the results with that ID count
+	local batch = scan.batch
+	if batch then
+		scan.batch = nil
+		for _, s in ipairs(batch) do
+			local id = s.id
+			local function counts(r) return r.itemKey.itemID == id end
+			if s.kind == "mat" then TakeMat(s, results, counts) else TakeItem(s, results, counts) end
+		end
+		RefreshList()
+		scan.pos = scan.pos + #batch
+		NextQuery()
+		return
+	end
 	-- names not loaded yet: ask again a moment later (at most a few times)
 	local missing = false
 	for _, r in ipairs(results) do
@@ -396,16 +453,10 @@ local function Collect(results, tries)
 		end
 		WritFinderDB.crates = found
 	elseif step.kind == "mat" then
-		local m = { qty = 0 }
-		for _, r in ipairs(results) do
+		TakeMat(step, results, function(r)
 			local name = KeyName(r.itemKey)
-			if name and name:lower() == step.text:lower() then
-				m.id = r.itemKey.itemID
-				if not m.price or r.minPrice < m.price then m.price = r.minPrice end
-				m.qty = m.qty + (r.totalQuantity or 0)
-			end
-		end
-		WritFinderDB.mats[step.text] = m -- no price: not on the auction house
+			return name and name:lower() == step.text:lower()
+		end)
 	elseif step.kind == "writs" then
 		for _, r in ipairs(results) do
 			local name = KeyName(r.itemKey)
@@ -428,20 +479,11 @@ local function Collect(results, tries)
 			WritFinderDB.rows[#WritFinderDB.rows + 1] = row
 		end
 	else
-		local row = step.row
-		local count = NEED_COUNT[row.item] or 1 -- the price of all the writ asks for
-		row.itemPrice, row.itemQty, row.itemID, row.itemCount = nil, 0, nil, count
-		for _, r in ipairs(results) do
+		-- the search finds also longer names ("Elixir of Agility" in "Elixir of Greater Agility"): only the same name counts
+		TakeItem(step, results, function(r)
 			local name = KeyName(r.itemKey)
-			-- the search finds also longer names ("Elixir of Agility" in "Elixir of Greater Agility"): only the same name counts
-			if name and name:lower() == step.text:lower() then
-				if not row.itemPrice or r.minPrice * count < row.itemPrice then
-					row.itemPrice, row.itemID = r.minPrice * count, r.itemKey.itemID
-				end
-				row.itemQty = row.itemQty + (r.totalQuantity or 0)
-			end
-		end
-		row.checked = true
+			return name and name:lower() == step.text:lower()
+		end)
 	end
 	RefreshList()
 	scan.pos = scan.pos + 1
@@ -463,20 +505,47 @@ NextQuery = function()
 		C_Timer.After(0.3, NextQuery) -- the auction house is not ready for another search yet
 		return
 	end
-	if step.kind == "writs" then
-		SetStatus("Searching for writs...")
-	elseif step.kind == "crates" then
-		SetStatus("Searching for crates...")
-	else
-		SetStatus(("Searching %d / %d: %s"):format(scan.pos - 1, #scan.queue - 1, step.text))
+	local isItem = step.kind == "item" or step.kind == "mat"
+	if isItem and not scan.sorted then
+		-- the items of known ID first (they go in batches), then those searched by name
+		scan.sorted = true
+		local known, unknown = {}, {}
+		for n = scan.pos, #scan.queue do
+			local s = scan.queue[n]
+			table.insert(StepID(s) and known or unknown, s)
+		end
+		for n, s in ipairs(known) do scan.queue[scan.pos + n - 1] = s end
+		for n, s in ipairs(unknown) do scan.queue[scan.pos + #known + n - 1] = s end
+		step = scan.queue[scan.pos]
 	end
-	scan.waiting, scan.sentAt = true, GetTime()
-	C_AuctionHouse.SendBrowseQuery({
-		searchString = step.text,
-		sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } },
-		filters = {},
-		itemClassFilters = {},
-	})
+	if isItem and StepID(step) then
+		local batch, keys = {}, {}
+		for n = scan.pos, math.min(scan.pos + BATCH - 1, #scan.queue) do
+			local s = scan.queue[n]
+			if not StepID(s) then break end
+			batch[#batch + 1] = s
+			keys[#keys + 1] = C_AuctionHouse.MakeItemKey(s.id)
+		end
+		SetStatus(("Searching %d - %d / %d"):format(scan.pos - 1, scan.pos + #batch - 2, #scan.queue - 1))
+		scan.batch = batch
+		scan.waiting, scan.sentAt = true, GetTime()
+		C_AuctionHouse.SearchForItemKeys(keys, { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } })
+	else
+		if step.kind == "writs" then
+			SetStatus("Searching for writs...")
+		elseif step.kind == "crates" then
+			SetStatus("Searching for crates...")
+		else
+			SetStatus(("Searching %d / %d: %s"):format(scan.pos - 1, #scan.queue - 1, step.text))
+		end
+		scan.waiting, scan.sentAt = true, GetTime()
+		C_AuctionHouse.SendBrowseQuery({
+			searchString = step.text,
+			sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } },
+			filters = {},
+			itemClassFilters = {},
+		})
+	end
 	-- not all of the answer came in time: take what is there (only the same names count, so
 	-- results of an earlier search do no harm) and go on with the next one
 	local pos = scan.pos
@@ -494,6 +563,15 @@ local function StartScan(kind)
 	if not ahOpen() then
 		SetStatus("Open the auction house first.")
 		return
+	end
+	-- item IDs seen in the searches before (kept in WritFinderDB.ids since this version)
+	for _, row in ipairs(WritFinderDB.rows) do
+		if row.itemID and row.item then
+			WritFinderDB.ids[ItemName(row.item)] = WritFinderDB.ids[ItemName(row.item)] or row.itemID
+		end
+	end
+	for name, m in pairs(WritFinderDB.mats) do
+		if m.id then WritFinderDB.ids[name] = WritFinderDB.ids[name] or m.id end
 	end
 	if kind == "crates" then
 		scan = { kind = "crates", queue = { { kind = "crates", text = CRATE_SEARCH } }, pos = 1, writs = {} }
@@ -1620,6 +1698,7 @@ ah:SetScript("OnEvent", function(self, event, arg1)
 			WritFinderDB.repByTier = WritFinderDB.repByTier or {} -- tier -> reputation of the last writ of it turned in
 			WritFinderDB.crates = WritFinderDB.crates or {} -- crate name -> { price, qty } of the last search
 			WritFinderDB.mats = WritFinderDB.mats or {} -- material name -> { price (one), qty } of the last search
+			WritFinderDB.ids = WritFinderDB.ids or {} -- writ item / material name -> item ID (for the searches in batches)
 			WritFinderDB.crateFavor = WritFinderDB.crateFavor or {} -- crate name -> Favor seen at its turn-in
 			WritFinderDB.crateCash = WritFinderDB.crateCash or {} -- crate name -> money seen at its turn-in
 			WritFinderDB.history = WritFinderDB.history or {}
@@ -1634,9 +1713,12 @@ ah:SetScript("OnEvent", function(self, event, arg1)
 	elseif scan and scan.waiting then
 		if event == "AUCTION_HOUSE_BROWSE_FAILURE" then
 			scan.waiting = false
-			local step = scan.queue[scan.pos]
-			if step and step.row then step.row.checked = true end
-			scan.pos = scan.pos + 1
+			local skipped = scan.batch or { scan.queue[scan.pos] }
+			scan.batch = nil
+			for _, step in ipairs(skipped) do
+				if step.row then step.row.checked = true end
+			end
+			scan.pos = scan.pos + #skipped
 			C_Timer.After(0.5, NextQuery)
 		else
 			-- the results come in parts: wait until all are here and nothing new came for a moment
