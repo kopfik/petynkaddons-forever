@@ -26,9 +26,15 @@ local me -- this character's saved data: { recipes = { [recipeID] = recipe (with
 ---------------------------------------------------------------------------
 local FRESH = 3600 -- a price from our own Search is used for an hour, then Auctionator's again (its full scan)
 
+-- when Auctionator's last full scan started (nil: never, or no Auctionator)
+local function LastFullScan()
+	return Auctionator and Auctionator.SavedState and Auctionator.SavedState.TimeOfLastReplicateScan
+end
+
 local function AuctionPrice(itemID)
 	local own = itemID and CraftProfitDB.ah[itemID]
-	if own and own.price and time() - own.t < FRESH then return own.price end
+	-- our own search, unless it is old or a full scan came after it
+	if own and own.price and time() - own.t < FRESH and own.t > (LastFullScan() or 0) then return own.price end
 	local api = Auctionator and Auctionator.API and Auctionator.API.v1
 	if not (api and api.GetAuctionPriceByItemID and itemID) then return nil end
 	local ok, price = pcall(api.GetAuctionPriceByItemID, CALLER, itemID)
@@ -293,11 +299,13 @@ status:SetJustifyH("RIGHT")
 status:SetWordWrap(false)
 
 ---------------------------------------------------------------------------
--- SEARCH: fresh auction house prices of the products and materials of the lines shown, one
--- search per item, one after another (the auction house lets addons search only now and then)
+-- SEARCH: fresh auction house prices of the products and materials of the lines shown. One search
+-- asks for a batch of items at once (by their item keys), batch after batch (the auction house lets
+-- addons search only now and then).
 ---------------------------------------------------------------------------
+local BATCH = 50 -- items in one search
 local shown = {} -- the lines of the list as shown (filled by RefreshList)
-local scan -- { queue = { { id, name } }, pos, waiting, heard }
+local scan -- { queue = { itemID, ... }, pos (first item of the batch), waiting, heard }
 
 local function ahOpen() return AuctionHouseFrame and AuctionHouseFrame:IsShown() end
 
@@ -305,9 +313,13 @@ local scanButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
 scanButton:SetSize(90, 22)
 scanButton:SetPoint("BOTTOMRIGHT", -12, 6)
 scanButton:SetText("Search")
+local fullButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+fullButton:SetSize(100, 22)
+fullButton:SetPoint("RIGHT", scanButton, "LEFT", -4, 0)
+fullButton:SetText("Full scan")
 status:ClearAllPoints()
-status:SetPoint("RIGHT", scanButton, "LEFT", -10, 0)
-status:SetWidth(470) -- from right of the money line to the button
+status:SetPoint("RIGHT", fullButton, "LEFT", -10, 0)
+status:SetWidth(366) -- from right of the money line to the buttons
 
 local function FinishScan(text)
 	scan = nil
@@ -318,30 +330,35 @@ end
 
 local NextQuery
 local function Collect()
-	local step = scan.queue[scan.pos]
-	local found = { qty = 0, t = time() }
+	local found, t = {}, time()
 	for _, r in ipairs(C_AuctionHouse.GetBrowseResults()) do
-		if r.itemKey.itemID == step[1] then
-			if not found.price or r.minPrice < found.price then found.price = r.minPrice end
-			found.qty = found.qty + (r.totalQuantity or 0)
-		end
+		local id = r.itemKey.itemID
+		local f = found[id] or { qty = 0, t = t }
+		found[id] = f
+		if not f.price or r.minPrice < f.price then f.price = r.minPrice end
+		f.qty = f.qty + (r.totalQuantity or 0)
 	end
-	CraftProfitDB.ah[step[1]] = found -- no price: not on the auction house now
-	scan.pos = scan.pos + 1
-	if scan.pos % 10 == 0 then RefreshList() end
+	for n = scan.pos, math.min(scan.pos + BATCH - 1, #scan.queue) do
+		local id = scan.queue[n]
+		CraftProfitDB.ah[id] = found[id] or { qty = 0, t = t } -- no price: not on the auction house now
+	end
+	scan.pos = scan.pos + BATCH
+	RefreshList()
 	NextQuery()
 end
 
 NextQuery = function()
 	if not scan then return end
 	if not ahOpen() then FinishScan("Stopped: the auction house was closed.") return end
-	local step = scan.queue[scan.pos]
-	if not step then FinishScan(("Searched %d items."):format(#scan.queue)) return end
+	if scan.pos > #scan.queue then FinishScan(("Searched %d items."):format(#scan.queue)) return end
 	if not C_AuctionHouse.IsThrottledMessageSystemReady() then C_Timer.After(0.3, NextQuery) return end
-	status:SetText(("Searching %d / %d: %s"):format(scan.pos, #scan.queue, step[2]))
+	local keys = {}
+	for n = scan.pos, math.min(scan.pos + BATCH - 1, #scan.queue) do
+		keys[#keys + 1] = C_AuctionHouse.MakeItemKey(scan.queue[n])
+	end
+	status:SetText(("Searching %d - %d of %d items"):format(scan.pos, scan.pos + #keys - 1, #scan.queue))
 	scan.waiting = true
-	C_AuctionHouse.SendBrowseQuery({ searchString = step[2], sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } },
-		filters = {}, itemClassFilters = {} })
+	C_AuctionHouse.SearchForItemKeys(keys, { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } })
 	local pos = scan.pos
 	C_Timer.After(10, function() -- no full answer in time: take what is there
 		if scan and scan.waiting and scan.pos == pos then scan.waiting = false Collect() end
@@ -353,10 +370,9 @@ local function StartScan()
 	if not ahOpen() then status:SetText("Open the auction house first.") return end
 	local queue, seen = {}, {}
 	local function Add(id)
-		local name = id and not seen[id] and C_Item.GetItemNameByID(id)
-		if name then
+		if id and not seen[id] then
 			seen[id] = true
-			queue[#queue + 1] = { id, name }
+			queue[#queue + 1] = id
 		end
 	end
 	for _, e in ipairs(shown) do
@@ -371,7 +387,47 @@ local function StartScan()
 	NextQuery()
 end
 scanButton:SetScript("OnClick", StartScan)
-ButtonTip(scanButton, "Search", "Searches the auction house for the products and materials of the lines shown (use the filters to search fewer). About a second per item. These prices are used for an hour, then Auctionator's again (after a full scan its prices are fresh for everything). Click again to stop.")
+ButtonTip(scanButton, "Search", "Searches the auction house for the products and materials of the lines shown (use the filters to search fewer), " .. BATCH .. " items in one search. These prices are used for an hour, or until the next full scan; then Auctionator's again. Click again to stop.")
+
+-- FULL SCAN: Auctionator's own full scan, the whole auction house at once. The game allows it only
+-- once in 15 minutes; until then the button is grey with the time left.
+local function FullScanFrame()
+	return Auctionator and Auctionator.State and Auctionator.State.FullScanFrameRef
+end
+local fullWasRunning
+local function UpdateFullButton()
+	local f = FullScanFrame()
+	local running = f and f.inProgress
+	if fullWasRunning and not running then
+		RefreshList() -- its prices are in now
+		if not scan then status:SetText("Full scan done: Auctionator's prices are fresh.") end
+	end
+	fullWasRunning = running
+	local left = (LastFullScan() or 0) + 15 * 60 - time()
+	if running then
+		fullButton:SetText("Scanning...")
+	elseif LastFullScan() and left > 0 then
+		fullButton:SetText(("Full scan %d:%02d"):format(math.floor(left / 60), left % 60))
+	else
+		fullButton:SetText("Full scan")
+	end
+	local ok, can = false, false
+	if f and f.CanInitiate then ok, can = pcall(f.CanInitiate, f) end
+	fullButton:SetEnabled(ahOpen() and ok and can and not running and true or false)
+end
+fullButton:SetScript("OnClick", function()
+	local f = FullScanFrame()
+	if not (f and f.InitiateScan) then return end
+	local ok = pcall(f.InitiateScan, f)
+	if ok then status:SetText("Full scan started (Auctionator), it takes a moment.") end
+	UpdateFullButton()
+end)
+ButtonTip(fullButton, "Full scan", "Auctionator's full scan: the whole auction house at once, in a few seconds. The game allows it once in 15 minutes, until then the button is grey with the time left. After it, Auctionator's prices are used for everything.")
+local fullTicker
+panel:HookScript("OnShow", function()
+	UpdateFullButton()
+	fullTicker = fullTicker or C_Timer.NewTicker(1, function() if panel:IsVisible() then UpdateFullButton() end end)
+end)
 
 local ahEvents = CreateFrame("Frame")
 ahEvents:RegisterEvent("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
@@ -381,7 +437,7 @@ ahEvents:SetScript("OnEvent", function(self, event)
 	if not (scan and scan.waiting) then return end
 	if event == "AUCTION_HOUSE_BROWSE_FAILURE" then
 		scan.waiting = false
-		scan.pos = scan.pos + 1
+		scan.pos = scan.pos + BATCH
 		C_Timer.After(0.5, NextQuery)
 		return
 	end
