@@ -1,0 +1,38 @@
+# petynkaddons (WoW Forever)
+
+**One page in Options > AddOns for all the addons of the petynkaddons pack.**
+
+petynkaddons is a small World of Warcraft addon for the Forever client. Instead of a separate entry in **Options > AddOns** for each addon of the pack, there is one page called **petynkaddons**. It lists all the addons of the pack, each with one line about what it does, and a button that opens its window.
+
+---
+
+**Project status:** Early version (0.1). The settings of the other addons are going to move to this page, one by one.
+
+**Transparency:** petynkaddons is written entirely by AI. All of the code and this documentation were produced by an AI coding assistant (Claude). The maintainer is not a programmer and did not write any of it by hand. His part was deciding what the addon should do, testing it in the game and reporting what was wrong. The code is one Lua file, kept readable and commented so that anyone can check it.
+
+**License:** [MIT](../LICENSE)
+
+---
+
+## Install
+
+1. Download the [petynkaddons](https://github.com/kopfik/petynkaddons-forever) repository (on the web page: Code / Download ZIP, then unpack it). This addon is one of its folders.
+2. Copy the folder `PetynkAddons` (the one with `PetynkAddons.toc` inside) into `World of Warcraft/_forever_/Interface/AddOns/`.
+3. Start the game. A new addon folder is not found by `/reload`, the game has to be started again.
+
+## Use
+
+Type `/paf` (or `/petynkaddons`), or open **Options > AddOns > petynkaddons**.
+
+Each addon of the pack has one row:
+
+- **its name and version**: grey with "not enabled" when the addon is switched off on the character screen, or "not installed" when its folder is not in `AddOns`.
+- **what it does**, in one line.
+- **Open** (with its chat command): opens the addon's window, the same as typing the command. Addons without a window of their own (Disenchant Tooltip, Fire Blast 2 Ice Lance, and Mail Bank, which opens at the mailbox) have no button.
+
+Buff Checker has its own entry in Options > AddOns only when petynkaddons is not installed. With petynkaddons its button is on this page.
+
+## Requirements
+
+- World of Warcraft, Forever client (interface 16001).
+- No other addons or libraries. It works with any of the addons of the pack, or with none.

@@ -4,7 +4,7 @@
 
 Craft Profit is a World of Warcraft addon for the Forever client. It reads the recipes of your professions when you open their windows, takes the prices from Auctionator and from the merchants you visit, and shows which crafts earn the most.
 
-![Craft Profit: the recipes by profit, in the Crafting tab of the auction house](../docs/CraftProfit/screenshot.png)
+![Craft Profit: the recipes by profit, on the auction house](../docs/CraftProfit/screenshot.png)
 
 ---
 
@@ -30,7 +30,7 @@ Needs [Auctionator](https://www.curseforge.com/wow/addons/auctionator) for the a
 2. **Open the merchants** that sell materials (thread, vials, flux...): all their goods are read at once, no need to page through them.
 3. **Do a full scan with Auctionator** now and then: its prices are used for everything.
 
-Then open the **Crafting** tab on the auction house, or type `/cprofit` anywhere. The list shows the recipes of the character you are logged in on:
+Then click the **profession icon** (hammer and pick) on the right side of the auction house, under the icon of AllTheThings if you have that addon, or type `/cprofit` anywhere. The list shows the recipes of the character you are logged in on:
 
 - **materials**: one craft, each material at the cheaper of auction house and vendor.
 - **sells for**: the products of one craft (x3: a craft makes 3) at the auction house price, minus its 5 % cut.

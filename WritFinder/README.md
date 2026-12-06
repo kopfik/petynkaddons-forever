@@ -22,11 +22,11 @@ Writ Finder is a World of Warcraft addon for the Forever client. A Craftsman's W
 2. Copy the folder `WritFinder` (the one with `WritFinder.toc` inside) into `World of Warcraft/_forever_/Interface/AddOns/`.
 3. Start the game. A new addon folder is not found by `/reload`, the game has to be started again.
 
-Works best with [Auctionator](https://www.curseforge.com/wow/addons/auctionator) (the Writs tab sits next to its tabs, and shopping lists go to it) and [Syndicator](https://www.curseforge.com/wow/addons/syndicator) (crates and materials you have on all your characters). Without them it still works: a Writs button on the auction house opens the window.
+Works best with [Auctionator](https://www.curseforge.com/wow/addons/auctionator) (the Writs page on the auction house comes with it, and shopping lists go to it) and [Syndicator](https://www.curseforge.com/wow/addons/syndicator) (crates and materials you have on all your characters). Without them it still works: a Writs button on the auction house opens the window.
 
 ## Use
 
-Open the auction house and click the **Writs** tab (`/writs` opens the last results anywhere). Choose **Writs** or **Crates** at the top and click **Search** (bottom right). Writs take about a second each; crates search all 30 crates and about 95 materials, about two minutes.
+Open the auction house and click the **writ icon** on its right side, under the icon of AllTheThings if you have that addon (`/writs` opens the last results anywhere). Choose **Writs** or **Crates** at the top and click **Search** (bottom right). Writs take about a second each; crates search all 30 crates and about 95 materials, about two minutes.
 
 **Writs**
 
