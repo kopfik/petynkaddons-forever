@@ -685,6 +685,7 @@ questWatch:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
 				local pos = mapID and C_Map.GetPlayerMapPosition(mapID, "player")
 				if pos and not Secret(pos.x) then
 					place.x, place.y = math.floor(pos.x * 1000 + 0.5) / 10, math.floor(pos.y * 1000 + 0.5) / 10
+					place.mapID = mapID -- for the route
 				end
 				WritFinderDB.delivery[item] = place
 			end
@@ -796,11 +797,17 @@ scanButton:SetText("Search")
 scanButton:SetScript("OnClick", function()
 	if scan then StopScan() else StartScan(WritFinderDB.view) end
 end)
-ButtonTip(scanButton, "Search", "Writs: searches the auction house for all Craftsman's Writs, then for the item of each writ. Crates: for all Waylaid Crates, then for each material (about 100). About a second per search. Click again to stop.")
+local routeButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+routeButton:SetSize(70, 22)
+routeButton:SetPoint("RIGHT", scanButton, "LEFT", -4, 0)
+routeButton:SetText("Route")
+routeButton:SetScript("OnClick", function() SlashCmdList.WRITFINDER("route") end)
+ButtonTip(routeButton, "Route (/writs route)", "The writs you carry (bags and quest log) in the order to deliver them, with a waypoint to the next one. After a turn-in the waypoint moves on by itself.")
+ButtonTip(scanButton, "Search","Writs: searches the auction house for all Craftsman's Writs, then for the item of each writ. Crates: for all Waylaid Crates, then for each material (about 100). About a second per search. Click again to stop.")
 
 -- where you stand with the faction (bottom left, right of the auction house's money line)
 local status = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-status:SetPoint("RIGHT", scanButton, "LEFT", -10, 0)
+status:SetPoint("RIGHT", routeButton, "LEFT", -10, 0)
 status:SetWidth(200)
 status:SetJustifyH("RIGHT")
 status:SetWordWrap(false)
@@ -1803,6 +1810,312 @@ SetWaypoint = function(writItem)
 end
 
 ---------------------------------------------------------------------------
+-- THE ROUTE (/writs route): the writs you carry (in the bags or taken in the quest log), in the
+-- order to deliver them. The places are turned into positions on the continent, the continent
+-- you are on comes first, and on each continent the order is the nearest place next, then
+-- improved by untangling crossed legs (2-opt). Distances are straight lines: flights, boats and
+-- portals are not known. A waypoint shows the next place; a turn-in moves it to the one after.
+---------------------------------------------------------------------------
+local route -- { { item, questID, npc, zone, mapID, x, y, cont, wx, wy, done }, ... }
+
+-- the map and position (0-1) of a place: your own turn-in when it knows the map, otherwise Questie's
+local function RouteSpot(writItem)
+	local own = WritFinderDB.delivery[writItem]
+	if own and own.mapID and own.x then return own, own.mapID, own.x / 100, own.y / 100 end
+	local q = QuestiePlace(writItem)
+	if q and q.areaID and q.x then
+		local okZ, zoneDB = pcall(QuestieLoader.ImportModule, QuestieLoader, "ZoneDB")
+		local mapID = okZ and zoneDB and zoneDB.GetUiMapIdByAreaId and zoneDB:GetUiMapIdByAreaId(q.areaID)
+		if mapID then return q, mapID, q.x / 100, q.y / 100 end
+	end
+	return own or q
+end
+
+-- the continent and the position on it in yards
+local function WorldPos(mapID, x, y)
+	if not (C_Map.GetWorldPosFromMapPos and CreateVector2D) then return end
+	local ok, cont, pos = pcall(C_Map.GetWorldPosFromMapPos, mapID, CreateVector2D(x, y))
+	if ok and cont and pos then return cont, pos.x, pos.y end
+end
+
+local function ContinentName(mapID)
+	local info = mapID and C_Map.GetMapInfo(mapID)
+	while info and info.mapType and info.mapType > Enum.UIMapType.Continent and info.parentMapID do
+		info = C_Map.GetMapInfo(info.parentMapID)
+	end
+	return info and info.name or "?"
+end
+
+local function Dist(a, b)
+	if not (a and b) then return 0 end
+	return math.sqrt((a.wx - b.wx) ^ 2 + (a.wy - b.wy) ^ 2)
+end
+
+-- the order of the places of one continent: from start (or from the best first place when there
+-- is no start) always to the nearest one, then reverse pieces of the path while that shortens it
+local function OrderPlaces(points, start)
+	local function Nearest(from, list)
+		local path, left = {}, {}
+		for i, p in ipairs(list) do left[i] = p end
+		local at = from
+		while #left > 0 do
+			local best, bestD
+			for i, p in ipairs(left) do
+				local d = at and Dist(at, p) or 0
+				if not bestD or d < bestD then best, bestD = i, d end
+			end
+			at = table.remove(left, best)
+			path[#path + 1] = at
+		end
+		return path
+	end
+	local function Length(path)
+		local sum = Dist(start, path[1])
+		for i = 2, #path do sum = sum + Dist(path[i - 1], path[i]) end
+		return sum
+	end
+	local path
+	if start then
+		path = Nearest(start, points)
+	else
+		for _, first in ipairs(points) do
+			local rest = {}
+			for _, p in ipairs(points) do if p ~= first then rest[#rest + 1] = p end end
+			local try = Nearest(first, rest)
+			table.insert(try, 1, first)
+			if not path or Length(try) < Length(path) then path = try end
+		end
+	end
+	local better = true
+	while better do
+		better = false
+		for i = 1, #path - 1 do
+			for j = i + 1, #path do
+				local before = path[i - 1] or start
+				local old = Dist(before, path[i]) + Dist(path[j], path[j + 1])
+				local new = Dist(before, path[j]) + Dist(path[i], path[j + 1])
+				if before == nil then old, new = Dist(path[j], path[j + 1]), Dist(path[i], path[j + 1]) end
+				if new < old - 0.5 then
+					for k = 0, math.floor((j - i) / 2) do path[i + k], path[j - k] = path[j - k], path[i + k] end
+					better = true
+				end
+			end
+		end
+	end
+	return path
+end
+
+-- the writs you carry: writ items in the bags and writ quests in the quest log
+local function CarriedWrits()
+	local found = {}
+	for bag = 0, NUM_BAG_SLOTS or 4 do
+		for slot = 1, C_Container.GetContainerNumSlots(bag) do
+			local info = C_Container.GetContainerItemInfo(bag, slot)
+			local name = info and info.itemID and C_Item.GetItemNameByID(info.itemID)
+			local item = WritItem(name)
+			if item then found[item] = true end
+		end
+	end
+	for item, questID in pairs(WRIT_QUEST) do
+		if C_QuestLog.IsOnQuest and C_QuestLog.IsOnQuest(questID) then found[item] = true end
+	end
+	return found
+end
+
+local routeWindow, RefreshRoute
+
+local function WaypointTo(step)
+	if not (step and step.mapID and UiMapPoint and C_Map.SetUserWaypoint) then return end
+	if C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(step.mapID) then return end
+	C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(step.mapID, step.x, step.y))
+	if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+end
+
+local function NextStep()
+	for _, s in ipairs(route or {}) do
+		if not s.done and s.mapID then return s end
+	end
+end
+
+-- makes the route from where you stand now
+local function MakeRoute()
+	route = {}
+	local byCont, unknown, doneToday = {}, {}, {}
+	for item in pairs(CarriedWrits()) do
+		local questID = WRIT_QUEST[item]
+		local place, mapID, x, y = RouteSpot(item)
+		local s = { item = item, questID = questID, npc = place and place.npc or "?", zone = place and place.zone or "?",
+			mapID = mapID, x = x, y = y }
+		if questID and C_QuestLog.IsQuestFlaggedCompleted(questID) then
+			doneToday[#doneToday + 1] = s
+		elseif mapID then
+			s.cont, s.wx, s.wy = WorldPos(mapID, x, y)
+			if s.cont then
+				byCont[s.cont] = byCont[s.cont] or {}
+				table.insert(byCont[s.cont], s)
+			else
+				unknown[#unknown + 1] = s
+			end
+		else
+			unknown[#unknown + 1] = s
+		end
+	end
+	-- where you stand
+	local me
+	local myMap = C_Map.GetBestMapForUnit("player")
+	local myPos = myMap and C_Map.GetPlayerMapPosition(myMap, "player")
+	if myPos and not Secret(myPos.x) then
+		local cont, wx, wy = WorldPos(myMap, myPos.x, myPos.y)
+		if cont then me = { cont = cont, wx = wx, wy = wy } end
+	end
+	-- your continent first, then the others (most places first)
+	local conts = {}
+	for cont, list in pairs(byCont) do conts[#conts + 1] = { cont = cont, list = list } end
+	table.sort(conts, function(a, b)
+		if me and (a.cont == me.cont) ~= (b.cont == me.cont) then return a.cont == me.cont end
+		return #a.list > #b.list
+	end)
+	for _, c in ipairs(conts) do
+		local start = me and me.cont == c.cont and me or nil
+		local path = OrderPlaces(c.list, start)
+		route[#route + 1] = { header = ContinentName(path[1].mapID) }
+		local prev = start
+		for _, s in ipairs(path) do
+			s.leg = prev and Dist(prev, s)
+			route[#route + 1] = s
+			prev = s
+		end
+	end
+	if #unknown > 0 then
+		route[#route + 1] = { header = "Place not known (needs Questie)" }
+		for _, s in ipairs(unknown) do route[#route + 1] = s end
+	end
+	if #doneToday > 0 then
+		route[#route + 1] = { header = "Done today (deliver tomorrow)" }
+		for _, s in ipairs(doneToday) do s.done = true route[#route + 1] = s end
+	end
+	WaypointTo(NextStep())
+end
+
+-- the window
+local ROUTE_ROW = 18
+routeWindow = CreateFrame("Frame", "WritFinderRoute", UIParent, "BasicFrameTemplateWithInset")
+routeWindow:SetSize(440, 120)
+routeWindow:SetPoint("CENTER", 300, 0)
+routeWindow:SetMovable(true)
+routeWindow:EnableMouse(true)
+routeWindow:RegisterForDrag("LeftButton")
+routeWindow:SetScript("OnDragStart", routeWindow.StartMoving)
+routeWindow:SetScript("OnDragStop", routeWindow.StopMovingOrSizing)
+routeWindow:SetClampedToScreen(true)
+routeWindow:Hide()
+tinsert(UISpecialFrames, "WritFinderRoute") -- Esc closes it
+routeWindow.title = routeWindow:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+routeWindow.title:SetPoint("TOP", 0, -5)
+routeWindow.title:SetText("Writ Finder - Route")
+local routeAgain = CreateFrame("Button", nil, routeWindow, "UIPanelButtonTemplate")
+routeAgain:SetSize(150, 22)
+routeAgain:SetPoint("BOTTOMRIGHT", -10, 8)
+routeAgain:SetText("From here again")
+routeAgain:SetScript("OnClick", function() MakeRoute() RefreshRoute() end)
+ButtonTip(routeAgain, "From here again", "Makes the route again from where you stand now, with the writs you carry now.")
+local routeTotal = routeWindow:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+routeTotal:SetPoint("BOTTOMLEFT", 14, 14)
+
+local routeRows = {}
+RefreshRoute = function()
+	local next = NextStep()
+	local total, n = 0, 0
+	for i, s in ipairs(route) do
+		local row = routeRows[i]
+		if not row then
+			row = CreateFrame("Button", nil, routeWindow)
+			row:SetHeight(ROUTE_ROW)
+			row:SetPoint("TOPLEFT", 14, -30 - (i - 1) * ROUTE_ROW)
+			row:SetPoint("RIGHT", -14, 0)
+			row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+			row.text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+			row.text:SetPoint("LEFT")
+			row.text:SetPoint("RIGHT", -60, 0)
+			row.text:SetJustifyH("LEFT")
+			row.text:SetWordWrap(false)
+			row.leg = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+			row.leg:SetPoint("RIGHT")
+			row:SetScript("OnClick", function(self)
+				if self.step and self.step.mapID then
+					WaypointTo(self.step)
+					print(("Writ Finder: waypoint set - %s, %s"):format(self.step.npc, self.step.zone))
+				end
+			end)
+			row:SetScript("OnEnter", function(self)
+				if not self.step then return end
+				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				GameTooltip:AddLine(self.step.item)
+				GameTooltip:AddLine(("%s, %s"):format(self.step.npc, self.step.zone), 1, 1, 1)
+				if self.step.mapID then GameTooltip:AddLine("Click: waypoint to this place.", 0.6, 0.6, 0.6) end
+				GameTooltip:Show()
+			end)
+			row:SetScript("OnLeave", function() GameTooltip:Hide() end)
+			routeRows[i] = row
+		end
+		row:Show()
+		if s.header then
+			row.step = nil
+			row:EnableMouse(false)
+			row.text:SetText("|cffffd100" .. s.header .. "|r")
+			row.leg:SetText("")
+		else
+			row.step = s
+			row:EnableMouse(true)
+			local mark, color = "   ", "|cffffffff"
+			if s.done then
+				mark, color = "|cff20ff20+|r ", "|cff808080"
+			elseif s == next then
+				mark, color = "|cffffd100>|r ", "|cffffff00"
+			end
+			if not s.done and s.cont then n = n + 1 end
+			row.text:SetText(("%s%s%s|r  |cff808080%s - %s|r"):format(mark, color, s.zone, s.npc, s.item))
+			row.leg:SetText(s.leg and ("%d yd"):format(s.leg) or "")
+			if s.leg and not s.done then total = total + s.leg end
+		end
+	end
+	for i = #route + 1, #routeRows do routeRows[i]:Hide() end
+	routeWindow:SetHeight(30 + #route * ROUTE_ROW + 40)
+	if #route == 0 then
+		routeTotal:SetText("No writs in the bags or in the quest log.")
+	else
+		routeTotal:SetText(("%d to deliver, %d yd in straight lines"):format(n, total))
+	end
+end
+
+-- a writ delivered: it is done, the waypoint goes to the next one
+local routeWatch = CreateFrame("Frame")
+routeWatch:RegisterEvent("QUEST_TURNED_IN")
+routeWatch:SetScript("OnEvent", function(_, _, questID)
+	if not route then return end
+	for _, s in ipairs(route) do
+		if s.questID == questID and not s.done then
+			s.done = true
+			local nextStep = NextStep()
+			WaypointTo(nextStep)
+			if nextStep then
+				print(("Writ Finder: next - %s, %s (%s)"):format(nextStep.zone, nextStep.npc, nextStep.item))
+			else
+				print("Writ Finder: all writs of the route delivered.")
+			end
+			if routeWindow:IsShown() then RefreshRoute() end
+			return
+		end
+	end
+end)
+
+local function OpenRoute()
+	MakeRoute()
+	RefreshRoute()
+	routeWindow:Show()
+end
+
+---------------------------------------------------------------------------
 -- TOOLTIPS: on a writ what it asks for and gives; on an item a writ asks for, which writ; on a
 -- crate its bundles; on a material, which crates take it (so you do not sell it by mistake)
 ---------------------------------------------------------------------------
@@ -1905,7 +2218,11 @@ end
 
 SLASH_WRITFINDER1 = "/writs"
 SLASH_WRITFINDER2 = "/writfinder"
-SlashCmdList.WRITFINDER = function()
+SlashCmdList.WRITFINDER = function(msg)
+	if (msg or ""):match("^%s*route") then
+		OpenRoute()
+		return
+	end
 	-- at the auction house: its Writs tab; elsewhere: the window
 	local lib = LibStub and LibStub("LibAHTab-1-0", true)
 	if tabPage and ahOpen() and lib then
