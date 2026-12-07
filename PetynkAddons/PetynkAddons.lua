@@ -1,6 +1,7 @@
 -- petynkaddons: one page in Options > AddOns for all the addons of this pack. Each addon has a
 -- row: its name and version, what it does, and a button that opens its window (the same as its
--- slash command). An addon that is not installed or not enabled is grey. /paf opens the page.
+-- slash command). An addon that is not installed or not enabled is grey. /paf opens the same in a
+-- window of its own, that can be moved.
 
 local ADDON_NAME = ...
 local TITLE = "petynkaddons"
@@ -25,62 +26,53 @@ local function IsOn(name)
 end
 
 ---------------------------------------------------------------------------
--- THE PAGE
+-- THE ROWS: the same in the Options page and in the /paf window
 ---------------------------------------------------------------------------
-local panel = CreateFrame("Frame")
-panel.OnCommit = function() end
-panel.OnDefault = function() end
-panel.OnRefresh = function() end
+local allRows = {}
 
-local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-title:SetPoint("TOPLEFT", 16, -16)
-title:SetText(TITLE)
-local version = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-version:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 8, 1)
-version:SetText("v" .. (C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version") or "?") .. "   /paf")
+-- the rows of all addons on parent, from under the frame "above" down, with x = left .. right
+local function MakeRows(parent, above, gap, right)
+	for i, a in ipairs(ADDONS) do
+		local row = CreateFrame("Frame", nil, parent)
+		row:SetHeight(40)
+		row:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, i == 1 and gap or -6)
+		row:SetPoint("RIGHT", parent, "RIGHT", right, 0)
+		row.addon = a
 
-local rows = {}
-local above = title
-for i, a in ipairs(ADDONS) do
-	local row = CreateFrame("Frame", nil, panel)
-	row:SetHeight(40)
-	row:SetPoint("TOPLEFT", above, "BOTTOMLEFT", 0, i == 1 and -18 or -6)
-	row:SetPoint("RIGHT", panel, "RIGHT", -16, 0)
-	row.addon = a
+		row.button = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+		row.button:SetSize(130, 22)
+		row.button:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+		if a[4] then
+			row.button:SetText("Open (" .. a[4] .. ")")
+			row.button:SetScript("OnClick", function()
+				local open = SlashCmdList[a[5]]
+				if not open then return end
+				if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
+				open("")
+			end)
+		else
+			row.button:Hide()
+		end
 
-	row.button = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-	row.button:SetSize(130, 22)
-	row.button:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-	if a[4] then
-		row.button:SetText("Open (" .. a[4] .. ")")
-		row.button:SetScript("OnClick", function()
-			local open = SlashCmdList[a[5]]
-			if not open then return end
-			if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
-			open("")
-		end)
-	else
-		row.button:Hide()
+		row.name = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+		row.name:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -2)
+		row.ver = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+		row.ver:SetPoint("BOTTOMLEFT", row.name, "BOTTOMRIGHT", 6, 0)
+		row.notes = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+		row.notes:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -4)
+		row.notes:SetPoint("RIGHT", row.button, "LEFT", -12, 0)
+		row.notes:SetJustifyH("LEFT")
+		row.notes:SetWordWrap(true)
+		row.notes:SetText(a[3])
+
+		allRows[#allRows + 1] = row
+		above = row
 	end
-
-	row.name = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-	row.name:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -2)
-	row.ver = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-	row.ver:SetPoint("BOTTOMLEFT", row.name, "BOTTOMRIGHT", 6, 0)
-	row.notes = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-	row.notes:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -4)
-	row.notes:SetPoint("RIGHT", row.button, "LEFT", -12, 0)
-	row.notes:SetJustifyH("LEFT")
-	row.notes:SetWordWrap(true)
-	row.notes:SetText(a[3])
-
-	rows[i] = row
-	above = row
 end
 
--- on or off can change only with a /reload, but the page is cheap to fill each time it is shown
+-- on or off can change only with a /reload, but the rows are cheap to fill each time they are shown
 local function Refresh()
-	for _, row in ipairs(rows) do
+	for _, row in ipairs(allRows) do
 		local a = row.addon
 		local on = IsOn(a[1])
 		row.name:SetText(a[2])
@@ -97,16 +89,69 @@ local function Refresh()
 		row.button:SetEnabled(on and SlashCmdList[a[5] or ""] ~= nil)
 	end
 end
+
+local VERSION_TEXT = "v" .. (C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version") or "?") .. "   /paf"
+
+---------------------------------------------------------------------------
+-- THE PAGE in Options > AddOns (to click to by hand)
+---------------------------------------------------------------------------
+local panel = CreateFrame("Frame")
+panel.OnCommit = function() end
+panel.OnDefault = function() end
+panel.OnRefresh = function() end
+
+local title = panel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+title:SetPoint("TOPLEFT", 16, -16)
+title:SetText(TITLE)
+local version = panel:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+version:SetPoint("BOTTOMLEFT", title, "BOTTOMRIGHT", 8, 1)
+version:SetText(VERSION_TEXT)
+MakeRows(panel, title, -18, -16)
 panel:SetScript("OnShow", Refresh)
 
-local category
 if Settings and Settings.RegisterCanvasLayoutCategory then
-	category = Settings.RegisterCanvasLayoutCategory(panel, TITLE)
+	local category = Settings.RegisterCanvasLayoutCategory(panel, TITLE)
 	Settings.RegisterAddOnCategory(category)
 end
+
+---------------------------------------------------------------------------
+-- THE /paf WINDOW: the same as the page, in a window of its own that can be moved (opening the
+-- Options would open the game menu too, and lose your target)
+---------------------------------------------------------------------------
+local window = CreateFrame("Frame", "PetynkAddonsWindow", UIParent, "ButtonFrameTemplate")
+window:Hide()
+window:SetSize(620, 120 + #ADDONS * 46)
+window:SetPoint("CENTER")
+window:SetToplevel(true)
+window:SetMovable(true)
+window:SetClampedToScreen(true)
+window:EnableMouse(true)
+window:RegisterForDrag("LeftButton")
+window:SetScript("OnDragStart", window.StartMoving)
+window:SetScript("OnDragStop", window.StopMovingOrSizing)
+tinsert(UISpecialFrames, "PetynkAddonsWindow") -- Esc closes it
+if window.SetTitle then
+	window:SetTitle(TITLE)
+elseif PetynkAddonsWindowTitleText then
+	PetynkAddonsWindowTitleText:SetText(TITLE)
+end
+local portrait = (window.PortraitContainer and window.PortraitContainer.portrait) or window.portrait
+
+local windowVersion = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+windowVersion:SetPoint("TOPLEFT", 66, -40)
+windowVersion:SetText(VERSION_TEXT .. "   (also in Options > AddOns > " .. TITLE .. ")")
+-- the rows start in the dark inset
+local top = CreateFrame("Frame", nil, window)
+top:SetSize(1, 1)
+top:SetPoint("TOPLEFT", 20, -66)
+MakeRows(window, top, -8, -20)
+window:SetScript("OnShow", function()
+	if portrait then SetPortraitTexture(portrait, "player") end -- the player's face, as in the other addons
+	Refresh()
+end)
 
 SLASH_PETYNKADDONS1 = "/paf"
 SLASH_PETYNKADDONS2 = "/petynkaddons"
 SlashCmdList.PETYNKADDONS = function()
-	if category then Settings.OpenToCategory(category:GetID()) end
+	window:SetShown(not window:IsShown())
 end

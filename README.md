@@ -14,7 +14,7 @@ Each addon is its own folder and works on its own: install all of them, or only 
 | [FireBlast2IceLance](FireBlast2IceLance/README.md) | Shows the Ice Lance icon instead of Fire Blast in Blizzard's Cooldown Manager. |
 | [Kill Counter](KillCounter/README.md) | Counts how many of chosen mobs (or players) you have killed, and keeps the numbers on the screen like the quest tracker. |
 | [Mail Bank](MailBank/README.md) | All items from your mailbox in one window, like one big bag. |
-| [petynkaddons](PetynkAddons/README.md) | One page in Options > AddOns for all the addons of the pack: what each one does, whether it is on, and a button that opens it. `/paf` |
+| [petynkaddons](PetynkAddons/README.md) | All the addons of the pack in one window (`/paf`) and in Options > AddOns: what each one does, whether it is on, and a button that opens it. |
 | [Rested Tracker](RestedTracker/README.md) | How much rested experience each of your characters has, and in how many days it is full (also with the Legacy talent), like the quest tracker. |
 | [Writ Finder](WritFinder/README.md) | The cheapest Durotar Supply and Logistics reputation: Craftsman's Writs and Waylaid Crates on the auction house, with the price of 100 reputation. |
 

@@ -22,9 +22,9 @@ petynkaddons is a small World of Warcraft addon for the Forever client. Instead 
 
 ## Use
 
-Type `/paf` (or `/petynkaddons`), or open **Options > AddOns > petynkaddons**.
+Type `/paf` (or `/petynkaddons`) for the petynkaddons window. You can move it with the mouse, and Esc closes it. The same list is also in **Options > AddOns > petynkaddons**, if you go there by hand. `/paf` does not open the Options, because that also opens the game menu (the first Esc then closes only the Options) and loses your target.
 
-Each addon of the pack has one row:
+In both, each addon of the pack has one row:
 
 - **its name and version**: grey with "not enabled" when the addon is switched off on the character screen, or "not installed" when its folder is not in `AddOns`.
 - **what it does**, in one line.
