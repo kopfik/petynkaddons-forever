@@ -1,0 +1,7 @@
+## Interface: 16001
+## Title: Rested Tracker
+## Notes: How much rested experience each of your characters has, and in how many days it is full. /rested opens the list.
+## Version: 0.1
+## SavedVariables: RestedTrackerDB
+
+RestedTracker.lua

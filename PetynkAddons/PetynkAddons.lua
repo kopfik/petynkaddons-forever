@@ -16,6 +16,7 @@ local ADDONS = {
 	{ "FireBlast2IceLance", "Fire Blast 2 Ice Lance", "The Ice Lance icon instead of Fire Blast in Blizzard's Cooldown Manager." },
 	{ "KillCounter", "Kill Counter", "How many of chosen mobs (or players) you have killed, like the quest tracker.", "/kc", "KILLCOUNTER" },
 	{ "MailBank", "Mail Bank", "All items from your mailbox in one window, like one big bag. Opens at the mailbox." },
+	{ "RestedTracker", "Rested Tracker", "Rested experience of all your characters and in how many days it is full, like the quest tracker.", "/rested", "RESTEDTRACKER" },
 	{ "WritFinder", "Writ Finder", "The cheapest Craftsman's Writs and Waylaid Crates on the auction house. Also an icon on the side of the auction house.", "/writs", "WRITFINDER" },
 }
 

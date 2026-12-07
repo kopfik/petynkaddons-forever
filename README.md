@@ -15,6 +15,7 @@ Each addon is its own folder and works on its own: install all of them, or only 
 | [Kill Counter](KillCounter/README.md) | Counts how many of chosen mobs (or players) you have killed, and keeps the numbers on the screen like the quest tracker. |
 | [Mail Bank](MailBank/README.md) | All items from your mailbox in one window, like one big bag. |
 | [petynkaddons](PetynkAddons/README.md) | One page in Options > AddOns for all the addons of the pack: what each one does, whether it is on, and a button that opens it. `/paf` |
+| [Rested Tracker](RestedTracker/README.md) | How much rested experience each of your characters has, and in how many days it is full (also with the Legacy talent), like the quest tracker. |
 | [Writ Finder](WritFinder/README.md) | The cheapest Durotar Supply and Logistics reputation: Craftsman's Writs and Waylaid Crates on the auction house, with the price of 100 reputation. |
 
 Click an addon's name for its full description, screenshot and how to use it.
@@ -30,7 +31,7 @@ Click an addon's name for its full description, screenshot and how to use it.
 ## Install
 
 1. Download this repository (on the web page: **Code / Download ZIP**, then unpack it).
-2. Copy the addon folders you want (`BuffChecker`, `CooldownTracker`, `CraftProfit`, `CustomCounter`, `DisenchantTooltip`, `FireBlast2IceLance`, `KillCounter`, `MailBank`, `PetynkAddons`, `WritFinder`) into `World of Warcraft/_forever_/Interface/AddOns/`. The `docs` folder is not needed.
+2. Copy the addon folders you want (`BuffChecker`, `CooldownTracker`, `CraftProfit`, `CustomCounter`, `DisenchantTooltip`, `FireBlast2IceLance`, `KillCounter`, `MailBank`, `PetynkAddons`, `RestedTracker`, `WritFinder`) into `World of Warcraft/_forever_/Interface/AddOns/`. The `docs` folder is not needed.
 3. Start the game. A new addon folder is not found by `/reload`, the game has to be started again (or log out to the character select screen and back in).
 4. On the character screen, under **AddOns**, check that the addons are enabled.
 
