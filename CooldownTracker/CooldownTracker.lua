@@ -49,7 +49,7 @@ local KNOWN_RECIPES = {
 -- ready = the date and time (time()) when the cooldown ends; 0 or the past = ready now
 CooldownTrackerDB = CooldownTrackerDB
 local me, myKey -- CooldownTrackerDB.chars[myKey]: this character
-local RefreshList, UpdateTracker
+local RefreshList, UpdateTracker, ToggleWindow
 
 local function Secret(v) return issecretvalue ~= nil and issecretvalue(v) end
 
@@ -323,7 +323,7 @@ border.gear.icon:SetTexture("Interface\\WorldMap\\GEAR_64GREY")
 border.gear.icon:SetVertexColor(1, 0.82, 0)
 border.gear.icon:SetPoint("CENTER")
 border.gear.icon:SetSize(16, 16)
-border.gear:SetScript("OnClick", function() CooldownTrackerWindow:SetShown(not CooldownTrackerWindow:IsShown()) end)
+border.gear:SetScript("OnClick", function() ToggleWindow() end)
 
 border.title = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 border.title:SetPoint("TOPLEFT", border, "TOPLEFT", 8, -5)
@@ -361,7 +361,7 @@ end
 -- middle click on the "Cooldowns" bar opens / closes the /cdt window
 header:EnableMouse(true)
 header:SetScript("OnMouseUp", function(self, mouseButton)
-	if mouseButton == "MiddleButton" then CooldownTrackerWindow:SetShown(not CooldownTrackerWindow:IsShown()) end
+	if mouseButton == "MiddleButton" then ToggleWindow() end
 end)
 for _, f in ipairs({ tracker, border, header }) do
 	f:RegisterForDrag("LeftButton")
@@ -508,10 +508,23 @@ elseif CooldownTrackerWindowTitleText then
 	CooldownTrackerWindowTitleText:SetText("Cooldown Tracker")
 end
 
+-- the content: a page as big as this window. With petynkaddons installed it is a tab of the
+-- petynkaddons window (/paf) instead, and this window is not used.
+local page = CreateFrame("Frame", nil, window)
+page:SetAllPoints()
+local paf = PetynkAddons and PetynkAddons.AddTab
+	and PetynkAddons.AddTab({ key = "CooldownTracker", name = "Cooldowns", title = "Cooldown Tracker", frame = page, width = 560, height = 460, insetTop = -60 })
+
+-- opens or closes it (show = nil: the other of the two)
+ToggleWindow = function(show)
+	if show == nil then show = not page:IsVisible() end
+	if paf then PetynkAddons.ShowTab("CooldownTracker", show) else window:SetShown(show) end
+end
+
 -- middle click anywhere over the window closes it (switched on one frame after it opens,
 -- so the middle click that opened it does not close it again)
-window:SetScript("OnEvent", function(self, event, mouseButton)
-	if mouseButton == "MiddleButton" and self:IsMouseOver() then self:Hide() end
+page:SetScript("OnEvent", function(self, event, mouseButton)
+	if mouseButton == "MiddleButton" and self:IsMouseOver() then ToggleWindow(false) end
 end)
 
 local function ButtonTip(button, title, text)
@@ -524,24 +537,24 @@ local function ButtonTip(button, title, text)
 	button:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
-local message = window:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+local message = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 message:SetPoint("TOPLEFT", 62, -36)
 message:SetPoint("RIGHT", -16, 0)
 message:SetJustifyH("LEFT")
 message:SetHeight(36)
 message:SetJustifyV("TOP")
 
-local colShow = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+local colShow = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 colShow:SetPoint("TOPLEFT", 16, -80)
 colShow:SetText("show")
-local colChar = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+local colChar = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 colChar:SetPoint("TOPLEFT", 250, -80)
 colChar:SetText("character")
-local colReady = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+local colReady = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 colReady:SetPoint("TOPLEFT", 380, -80)
 colReady:SetText("ready in")
 
-local scroll = CreateFrame("ScrollFrame", "CooldownTrackerScroll", window, "UIPanelScrollFrameTemplate")
+local scroll = CreateFrame("ScrollFrame", "CooldownTrackerScroll", page, "UIPanelScrollFrameTemplate")
 scroll:SetPoint("TOPLEFT", 10, -94)
 scroll:SetPoint("BOTTOMRIGHT", -32, 34)
 local content = CreateFrame("Frame", nil, scroll)
@@ -573,10 +586,10 @@ local inputHint = addRow:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"
 inputHint:SetPoint("LEFT", addButton, "RIGHT", 8, 0)
 inputHint:SetText("Shift + click a spell, item, recipe")
 
-local frameBox = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+local frameBox = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
 frameBox:SetSize(24, 24)
 frameBox:SetPoint("BOTTOMLEFT", 10, 6)
-frameBox.label = window:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+frameBox.label = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 frameBox.label:SetPoint("LEFT", frameBox, "RIGHT", 2, 0)
 frameBox.label:SetText("Frame")
 frameBox:SetScript("OnClick", function(self)
@@ -585,10 +598,10 @@ frameBox:SetScript("OnClick", function(self)
 end)
 ButtonTip(frameBox, "Frame", "A window frame around the cooldowns on the screen. Move them with Alt + drag.")
 
-local compactBox = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+local compactBox = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
 compactBox:SetSize(24, 24)
 compactBox:SetPoint("LEFT", frameBox.label, "RIGHT", 16, 0)
-compactBox.label = window:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+compactBox.label = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 compactBox.label:SetPoint("LEFT", compactBox, "RIGHT", 2, 0)
 compactBox.label:SetText("Compact")
 compactBox:SetScript("OnClick", function(self)
@@ -597,25 +610,25 @@ compactBox:SetScript("OnClick", function(self)
 end)
 ButtonTip(compactBox, "Compact", "The time on the same line as the name, at its right end.")
 
-local hideBox = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+local hideBox = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
 hideBox:SetSize(24, 24)
 hideBox:SetPoint("LEFT", compactBox.label, "RIGHT", 16, 0)
-hideBox.label = window:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+hideBox.label = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 hideBox.label:SetPoint("LEFT", hideBox, "RIGHT", 2, 0)
 hideBox.label:SetText("Hide")
 hideBox:SetScript("OnClick", function(self) SetHidden(self:GetChecked()) end)
 ButtonTip(hideBox, "Hide", "Hides the cooldowns on the screen; the lines keep their show ticks. Same as /cdt hide, /cdt show shows them again.")
 
-local chatBox = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+local chatBox = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
 chatBox:SetSize(24, 24)
 chatBox:SetPoint("LEFT", hideBox.label, "RIGHT", 16, 0)
-chatBox.label = window:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+chatBox.label = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 chatBox.label:SetPoint("LEFT", chatBox, "RIGHT", 2, 0)
 chatBox.label:SetText("Chat when ready")
 chatBox:SetScript("OnClick", function(self) CooldownTrackerDB.quiet = (not self:GetChecked()) or nil end)
 ButtonTip(chatBox, "Chat when ready", "A line in the chat when a cooldown of any of your characters is ready (also those that got ready while you were away, after login).")
 
-local moveHint = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+local moveHint = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 moveHint:SetPoint("BOTTOMRIGHT", -16, 12)
 moveHint:SetText("Alt + drag moves them")
 
@@ -696,7 +709,7 @@ local function MakeRow(i)
 end
 
 RefreshList = function()
-	if not window:IsShown() or not me then return end
+	if not page:IsVisible() or not me then return end
 	frameBox:SetChecked(CooldownTrackerDB.frame and true or false)
 	compactBox:SetChecked(CooldownTrackerDB.compact and true or false)
 	hideBox:SetChecked(CooldownTrackerDB.hidden and true or false)
@@ -836,16 +849,18 @@ if ChatFrameUtil and ChatFrameUtil.InsertLink then
 	end)
 end
 
-window:SetScript("OnShow", function(self)
-	message:SetText("")
+window:SetScript("OnShow", function()
 	if portrait then SetPortraitTexture(portrait, "player") end -- the player's face, as in Buff Checker
+end)
+page:SetScript("OnShow", function(self)
+	message:SetText("")
 	C_Timer.After(0, function()
-		if self:IsShown() then self:RegisterEvent("GLOBAL_MOUSE_UP") end
+		if self:IsVisible() then self:RegisterEvent("GLOBAL_MOUSE_UP") end
 	end)
 	ReadCooldowns()
 	RefreshList()
 end)
-window:SetScript("OnHide", function(self)
+page:SetScript("OnHide", function(self)
 	self:UnregisterEvent("GLOBAL_MOUSE_UP")
 end)
 
@@ -1014,7 +1029,7 @@ SlashCmdList.COOLDOWNTRACKER = function(msg)
 		print("Cooldown Tracker: " .. (CooldownTrackerDB.hidden and "hidden - /cdt show shows it again." or "shown."))
 		return
 	end
-	window:SetShown(not window:IsShown())
+	ToggleWindow()
 end
 
 ---------------------------------------------------------------------------

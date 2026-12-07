@@ -117,7 +117,7 @@ The **tooltip** of a mob or player in your list shows its count too (when you ho
 
 ## The /kc window, piece by piece
 
-Open it with **`/kc`** (also `/killcounter`) or with a middle click on the **Kill Counter** bar. Esc, the X or a middle click anywhere over the window closes it.
+Open it with **`/kc`** (also `/killcounter`) or with a middle click on the **Kill Counter** bar. Esc, the X or a middle click anywhere over the window closes it. With [petynkaddons](../PetynkAddons/README.md) installed, the list is the **Kills** tab of the petynkaddons window instead of a window of its own.
 
 **Top line**
 

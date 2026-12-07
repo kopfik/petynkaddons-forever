@@ -44,7 +44,7 @@ The cooldowns are stored by the game in `WTF/Account/<account>/SavedVariables/Co
 
 ## Use
 
-Type `/cdt` or middle-click (mouse wheel) the **Cooldowns** bar on the screen to open the list; Esc or a middle click in the window closes it.
+Type `/cdt` or middle-click (mouse wheel) the **Cooldowns** bar on the screen to open the list; Esc or a middle click in the window closes it. With [petynkaddons](../PetynkAddons/README.md) installed, the list is the **Cooldowns** tab of the petynkaddons window instead of a window of its own.
 
 - **Profession cooldowns:** open the profession window once on each character; its recipes that are on cooldown are added. A recipe crafted later with a cooldown is added too.
 - **Add:** (first line of the list): click into the field, then **Shift + click** a spell in your spellbook, an item in your bags or a recipe in the profession window, and press **Add**. You can also drag an item or a spell onto the field, or type an item ID (from the Wowhead URL) or the name of a spell you know or of an item in your bags. It is added to the character you are logged in on.

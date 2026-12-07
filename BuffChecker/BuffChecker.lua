@@ -1727,23 +1727,6 @@ SlashCmdList["BUFFCHECKER"] = function()
 	window:SetShown(not window:IsShown())
 end
 
--- Options > AddOns: just a pointer to the window
-local optionsPanel = CreateFrame("Frame")
-optionsPanel.OnCommit = function() end
-optionsPanel.OnDefault = function() end
-optionsPanel.OnRefresh = function() end
-local optionsTitle = optionsPanel:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-optionsTitle:SetPoint("TOPLEFT", 16, -16)
-optionsTitle:SetText("Buff Checker")
-local optionsButton = CreateFrame("Button", nil, optionsPanel, "UIPanelButtonTemplate")
-optionsButton:SetSize(260, 24)
-optionsButton:SetPoint("TOPLEFT", optionsTitle, "BOTTOMLEFT", 0, -14)
-optionsButton:SetText("Open the Buff Checker window (/bc)")
-optionsButton:SetScript("OnClick", function()
-	if SettingsPanel and SettingsPanel:IsShown() then HideUIPanel(SettingsPanel) end
-	window:Show()
-end)
-
 ---------------------------------------------------------------------------
 -- NEW VERSION NOTICE. Every Buff Checker in your guild and in your group (party, raid) tells its
 -- version in a hidden addon message (players do not see these). Who hears a newer one than its own gets ONE line in the chat. Who has
@@ -2024,11 +2007,6 @@ bar:SetScript("OnEvent", function(self, event, arg1, ...)
 		if pos and not InCombatLockdown() then
 			bar:ClearAllPoints()
 			bar:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
-		end
-		-- with Petynk Addons the button is on its page (it is loaded first: OptionalDeps in the .toc)
-		if Settings and Settings.RegisterCanvasLayoutCategory and not C_AddOns.IsAddOnLoaded("PetynkAddons") then
-			local category = Settings.RegisterCanvasLayoutCategory(optionsPanel, "Buff Checker")
-			Settings.RegisterAddOnCategory(category)
 		end
 		Rebuild()
 		return

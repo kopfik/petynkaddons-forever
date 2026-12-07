@@ -22,7 +22,7 @@ local REP_ICON = "Interface\\Icons\\Achievement_Reputation_01" -- factions have 
 --   pos = tracker position, frame = window frame on, compact, hidden, collapsed, sectionCollapsed }
 CustomCounterDB = CustomCounterDB
 local me        -- CustomCounterDB.chars[charKey]
-local RefreshList, UpdateTracker
+local RefreshList, UpdateTracker, ToggleWindow
 
 local function Short(n)
 	return BreakUpLargeNumbers and BreakUpLargeNumbers(n) or tostring(n)
@@ -355,7 +355,7 @@ border.gear.icon:SetTexture("Interface\\WorldMap\\GEAR_64GREY")
 border.gear.icon:SetVertexColor(1, 0.82, 0)
 border.gear.icon:SetPoint("CENTER")
 border.gear.icon:SetSize(16, 16)
-border.gear:SetScript("OnClick", function() CustomCounterWindow:SetShown(not CustomCounterWindow:IsShown()) end)
+border.gear:SetScript("OnClick", function() ToggleWindow() end)
 
 border.title = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 border.title:SetPoint("TOPLEFT", border, "TOPLEFT", 8, -5)
@@ -393,7 +393,7 @@ end
 -- middle click on the "Custom Counter" bar opens / closes the /cc window
 header:EnableMouse(true)
 header:SetScript("OnMouseUp", function(self, mouseButton)
-	if mouseButton == "MiddleButton" then CustomCounterWindow:SetShown(not CustomCounterWindow:IsShown()) end
+	if mouseButton == "MiddleButton" then ToggleWindow() end
 end)
 for _, f in ipairs({ tracker, border, header }) do
 	f:RegisterForDrag("LeftButton")
@@ -541,10 +541,23 @@ elseif CustomCounterWindowTitleText then
 	CustomCounterWindowTitleText:SetText("Custom Counter")
 end
 
+-- the content: a page as big as this window. With petynkaddons installed it is a tab of the
+-- petynkaddons window (/paf) instead, and this window is not used.
+local page = CreateFrame("Frame", nil, window)
+page:SetAllPoints()
+local paf = PetynkAddons and PetynkAddons.AddTab
+	and PetynkAddons.AddTab({ key = "CustomCounter", name = "Counters", title = "Custom Counter", frame = page, width = 610, height = 460, insetTop = -60 })
+
+-- opens or closes it (show = nil: the other of the two)
+ToggleWindow = function(show)
+	if show == nil then show = not page:IsVisible() end
+	if paf then PetynkAddons.ShowTab("CustomCounter", show) else window:SetShown(show) end
+end
+
 -- middle click anywhere over the window closes it (switched on one frame after it opens,
 -- so the middle click that opened it does not close it again)
-window:SetScript("OnEvent", function(self, event, mouseButton)
-	if mouseButton == "MiddleButton" and self:IsMouseOver() then self:Hide() end
+page:SetScript("OnEvent", function(self, event, mouseButton)
+	if mouseButton == "MiddleButton" and self:IsMouseOver() then ToggleWindow(false) end
 end)
 
 local function ButtonTip(button, title, text)
@@ -558,14 +571,14 @@ local function ButtonTip(button, title, text)
 end
 
 -- top line: add gold (right of the portrait)
-local addGoldButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+local addGoldButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
 addGoldButton:SetSize(100, 22)
 addGoldButton:SetPoint("TOPLEFT", 62, -32)
 addGoldButton:SetText("Add gold")
 ButtonTip(addGoldButton, "Add gold", "Counts the gold of this character (whole gold coins). Set a goal to see how far you are.")
 
 -- a menu of all skills of the Skills tab (professions, secondary skills, weapon skills...)
-local addSkillButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+local addSkillButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
 addSkillButton:SetSize(100, 22)
 addSkillButton:SetPoint("LEFT", addGoldButton, "RIGHT", 6, 0)
 addSkillButton:SetText("Add skill")
@@ -574,7 +587,7 @@ ButtonTip(addSkillButton, "Add skill", "A menu of the skills of your Skills tab.
 local skillMenu = CreateFrame("Frame", "CustomCounterSkillMenu", UIParent, "UIDropDownMenuTemplate")
 
 -- a menu of all factions of the Reputation tab
-local addRepButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+local addRepButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
 addRepButton:SetSize(100, 22)
 addRepButton:SetPoint("LEFT", addSkillButton, "RIGHT", 6, 0)
 addRepButton:SetText("Add rep")
@@ -583,31 +596,31 @@ ButtonTip(addRepButton, "Add reputation", "A menu of the factions of your Reputa
 local repMenu = CreateFrame("Frame", "CustomCounterRepMenu", UIParent, "UIDropDownMenuTemplate")
 
 -- search: shows only the lines whose name contains the typed text (the rest are only hidden in the list)
-local search = CreateFrame("EditBox", nil, window, "SearchBoxTemplate")
+local search = CreateFrame("EditBox", nil, page, "SearchBoxTemplate")
 search:SetSize(180, 22)
 search:SetPoint("TOPRIGHT", -20, -32)
 search:SetMaxLetters(40)
 search:HookScript("OnTextChanged", function() RefreshList() end)
 
-local message = window:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+local message = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 message:SetPoint("TOPLEFT", 62, -62)
 message:SetPoint("RIGHT", -16, 0)
 message:SetJustifyH("LEFT")
 
-local colShow = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+local colShow = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 colShow:SetPoint("TOPLEFT", 16, -80)
 colShow:SetText("show")
-local colHave = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+local colHave = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 colHave:SetPoint("TOPLEFT", 260, -80)
 colHave:SetText("have")
-local colGoal = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+local colGoal = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 colGoal:SetPoint("TOPLEFT", 334, -80)
 colGoal:SetText("goal")
-local colLeft = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+local colLeft = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 colLeft:SetPoint("TOPLEFT", 418, -80)
 colLeft:SetText("left")
 
-local scroll = CreateFrame("ScrollFrame", "CustomCounterScroll", window, "UIPanelScrollFrameTemplate")
+local scroll = CreateFrame("ScrollFrame", "CustomCounterScroll", page, "UIPanelScrollFrameTemplate")
 scroll:SetPoint("TOPLEFT", 10, -94)
 scroll:SetPoint("BOTTOMRIGHT", -32, 34)
 local content = CreateFrame("Frame", nil, scroll)
@@ -639,10 +652,10 @@ local inputHint = addRow:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall"
 inputHint:SetPoint("LEFT", addButton, "RIGHT", 8, 0)
 inputHint:SetText("Shift + click an item, currency, skill")
 
-local frameBox = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+local frameBox = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
 frameBox:SetSize(24, 24)
 frameBox:SetPoint("BOTTOMLEFT", 10, 6)
-frameBox.label = window:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+frameBox.label = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 frameBox.label:SetPoint("LEFT", frameBox, "RIGHT", 2, 0)
 frameBox.label:SetText("Frame")
 frameBox:SetScript("OnClick", function(self)
@@ -651,10 +664,10 @@ frameBox:SetScript("OnClick", function(self)
 end)
 ButtonTip(frameBox, "Frame", "A window frame around the counts on the screen. Move them with Alt + drag.")
 
-local compactBox = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+local compactBox = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
 compactBox:SetSize(24, 24)
 compactBox:SetPoint("LEFT", frameBox.label, "RIGHT", 16, 0)
-compactBox.label = window:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+compactBox.label = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 compactBox.label:SetPoint("LEFT", compactBox, "RIGHT", 2, 0)
 compactBox.label:SetText("Compact")
 compactBox:SetScript("OnClick", function(self)
@@ -663,17 +676,17 @@ compactBox:SetScript("OnClick", function(self)
 end)
 ButtonTip(compactBox, "Compact", "The count on the same line as the name, at its right end.")
 
-local hideBox = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+local hideBox = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
 hideBox:SetSize(24, 24)
 hideBox:SetPoint("LEFT", compactBox.label, "RIGHT", 16, 0)
-hideBox.label = window:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+hideBox.label = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 hideBox.label:SetPoint("LEFT", hideBox, "RIGHT", 2, 0)
 hideBox.label:SetText("Hide")
 hideBox:SetScript("OnClick", function(self) SetHidden(self:GetChecked()) end)
 ButtonTip(hideBox, "Hide", "Hides the counts on the screen; the lines keep their show ticks. Same as /cc hide, /cc show shows them again.")
 
 -- sorts the whole list by name, A to Z (the arrows can change it afterwards)
-local sortButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+local sortButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
 sortButton:SetSize(80, 22)
 sortButton:SetPoint("LEFT", hideBox.label, "RIGHT", 20, 0)
 sortButton:SetText("Sort A-Z")
@@ -684,7 +697,7 @@ sortButton:SetScript("OnClick", function()
 end)
 ButtonTip(sortButton, "Sort A-Z", "Puts the list in alphabetical order. The arrows can change it afterwards.")
 
-local moveHint = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+local moveHint = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 moveHint:SetPoint("BOTTOMRIGHT", -16, 12)
 moveHint:SetText("Alt + drag moves the counts")
 
@@ -845,7 +858,7 @@ local function ShownFirst()
 end
 
 RefreshList = function()
-	if not window:IsShown() or not me then return end
+	if not page:IsVisible() or not me then return end
 	ShownFirst()
 	-- the lines to show: all, or with a search only those whose name contains the text
 	local find = strtrim(search:GetText() or ""):lower()
@@ -1045,15 +1058,17 @@ if ChatFrameUtil and ChatFrameUtil.InsertLink then
 	end)
 end
 
-window:SetScript("OnShow", function(self)
-	message:SetText("")
+window:SetScript("OnShow", function()
 	if portrait then SetPortraitTexture(portrait, "player") end -- the player's face, as in Buff Checker
+end)
+page:SetScript("OnShow", function(self)
+	message:SetText("")
 	C_Timer.After(0, function()
-		if self:IsShown() then self:RegisterEvent("GLOBAL_MOUSE_UP") end
+		if self:IsVisible() then self:RegisterEvent("GLOBAL_MOUSE_UP") end
 	end)
 	RefreshList()
 end)
-window:SetScript("OnHide", function(self)
+page:SetScript("OnHide", function(self)
 	self:UnregisterEvent("GLOBAL_MOUSE_UP")
 end)
 
@@ -1128,7 +1143,7 @@ SlashCmdList.CUSTOMCOUNTER = function(msg)
 		print("Custom Counter: " .. (CustomCounterDB.hidden and "hidden - /cc show shows it again." or "shown."))
 		return
 	end
-	window:SetShown(not window:IsShown())
+	ToggleWindow()
 end
 
 ---------------------------------------------------------------------------

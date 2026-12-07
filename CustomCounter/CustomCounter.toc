@@ -3,5 +3,6 @@
 ## Notes: Counts items in your bags, gold, currencies, skills and reputations towards your goals and shows them like the quest tracker. /cc opens the list.
 ## Version: 0.3
 ## SavedVariables: CustomCounterDB
+## OptionalDeps: PetynkAddons
 
 CustomCounter.lua

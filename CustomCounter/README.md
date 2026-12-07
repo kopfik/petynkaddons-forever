@@ -129,7 +129,7 @@ Custom Counter              [-]
 
 ## The /cc window, piece by piece
 
-Open it with **`/cc`** (also `/customcounter`) or with a middle click on the **Custom Counter** bar. Esc, the X or a middle click anywhere over the window closes it.
+Open it with **`/cc`** (also `/customcounter`) or with a middle click on the **Custom Counter** bar. Esc, the X or a middle click anywhere over the window closes it. With [petynkaddons](../PetynkAddons/README.md) installed, the list is the **Counters** tab of the petynkaddons window instead of a window of its own.
 
 **Top line:** **Add gold**, **Add rep** and **Add skill** (see [How to add things](#how-to-add-things)), and **Search** (top right), which shows only the lines whose name contains the typed text. The X in it clears it. The arrows are off while you search.
 

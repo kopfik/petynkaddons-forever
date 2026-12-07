@@ -28,7 +28,7 @@ local ROW = 28                       -- height of a line in the /kc window
 KillCounterDB = KillCounterDB
 local me        -- KillCounterDB.chars[charKey]
 local inInstance -- in a dungeon / raid: the game hides mob names from addons there, nothing is counted
-local RefreshList, UpdateTracker
+local RefreshList, UpdateTracker, ToggleWindow
 local iconMenu -- the menu of icons in /kc
 
 local function Debug(...)
@@ -337,7 +337,7 @@ border.gear.icon:SetTexture("Interface\\WorldMap\\GEAR_64GREY")
 border.gear.icon:SetVertexColor(1, 0.82, 0)
 border.gear.icon:SetPoint("CENTER")
 border.gear.icon:SetSize(16, 16)
-border.gear:SetScript("OnClick", function() KillCounterWindow:SetShown(not KillCounterWindow:IsShown()) end)
+border.gear:SetScript("OnClick", function() ToggleWindow() end)
 
 border.title = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 border.title:SetPoint("TOPLEFT", border, "TOPLEFT", 8, -5)
@@ -368,7 +368,7 @@ end
 -- middle click on the "Kill Counter" bar opens / closes the /kc window (as Buff Checker's icons do)
 header:EnableMouse(true)
 header:SetScript("OnMouseUp", function(self, mouseButton)
-	if mouseButton == "MiddleButton" then KillCounterWindow:SetShown(not KillCounterWindow:IsShown()) end
+	if mouseButton == "MiddleButton" then ToggleWindow() end
 end)
 for _, f in ipairs({ tracker, border, header }) do
 	f:RegisterForDrag("LeftButton")
@@ -522,10 +522,23 @@ elseif KillCounterWindowTitleText then
 	KillCounterWindowTitleText:SetText("Kill Counter")
 end
 
+-- the content: a page as big as this window. With petynkaddons installed it is a tab of the
+-- petynkaddons window (/paf) instead, and this window is not used.
+local page = CreateFrame("Frame", nil, window)
+page:SetAllPoints()
+local paf = PetynkAddons and PetynkAddons.AddTab
+	and PetynkAddons.AddTab({ key = "KillCounter", name = "Kills", title = "Kill Counter", frame = page, width = 610, height = 460, insetTop = -60 })
+
+-- opens or closes it (show = nil: the other of the two)
+ToggleWindow = function(show)
+	if show == nil then show = not page:IsVisible() end
+	if paf then PetynkAddons.ShowTab("KillCounter", show) else window:SetShown(show) end
+end
+
 -- middle click anywhere over the window closes it (switched on one frame after it opens,
 -- so the middle click that opened it does not close it again)
-window:SetScript("OnEvent", function(self, event, mouseButton)
-	if mouseButton == "MiddleButton" and self:IsMouseOver() then self:Hide() end
+page:SetScript("OnEvent", function(self, event, mouseButton)
+	if mouseButton == "MiddleButton" and self:IsMouseOver() then ToggleWindow(false) end
 end)
 
 local function ButtonTip(button, title, text)
@@ -539,35 +552,35 @@ local function ButtonTip(button, title, text)
 end
 
 -- top line: add the target (right of the portrait)
-local addTargetButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+local addTargetButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
 addTargetButton:SetSize(100, 22)
 addTargetButton:SetPoint("TOPLEFT", 62, -32)
 addTargetButton:SetText("Add target")
 ButtonTip(addTargetButton, "Add target", "Counts kills of everything with the name of your target: a mob or a player.")
 
 -- search: shows only the lines whose name contains the typed text (the rest are only hidden in the list)
-local search = CreateFrame("EditBox", nil, window, "SearchBoxTemplate")
+local search = CreateFrame("EditBox", nil, page, "SearchBoxTemplate")
 search:SetSize(180, 22)
 search:SetPoint("TOPRIGHT", -20, -32)
 search:SetMaxLetters(40)
 search:HookScript("OnTextChanged", function() RefreshList() end)
 
-local message = window:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+local message = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 message:SetPoint("TOPLEFT", 62, -62)
 message:SetPoint("RIGHT", -16, 0)
 message:SetJustifyH("LEFT")
 
-local colHeads = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+local colHeads = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 colHeads:SetPoint("TOPLEFT", 16, -80)
 colHeads:SetText("show")
-local colKills = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+local colKills = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 colKills:SetPoint("TOPLEFT", 260, -80)
 colKills:SetText("kills")
-local colGoal = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+local colGoal = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 colGoal:SetPoint("TOPLEFT", 334, -80)
 colGoal:SetText("goal")
 
-local scroll = CreateFrame("ScrollFrame", "KillCounterScroll", window, "UIPanelScrollFrameTemplate")
+local scroll = CreateFrame("ScrollFrame", "KillCounterScroll", page, "UIPanelScrollFrameTemplate")
 scroll:SetPoint("TOPLEFT", 10, -94)
 scroll:SetPoint("BOTTOMRIGHT", -32, 34)
 local content = CreateFrame("Frame", nil, scroll)
@@ -600,10 +613,10 @@ inputHint:SetPoint("LEFT", addButton, "RIGHT", 8, 0)
 inputHint:SetText("name or NPC ID")
 
 
-local frameBox = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+local frameBox = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
 frameBox:SetSize(24, 24)
 frameBox:SetPoint("BOTTOMLEFT", 10, 6)
-frameBox.label = window:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+frameBox.label = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 frameBox.label:SetPoint("LEFT", frameBox, "RIGHT", 2, 0)
 frameBox.label:SetText("Frame")
 frameBox:SetScript("OnClick", function(self)
@@ -612,10 +625,10 @@ frameBox:SetScript("OnClick", function(self)
 end)
 ButtonTip(frameBox, "Frame", "A window frame around the counts on the screen. Move them with Alt + drag.")
 
-local compactBox = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+local compactBox = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
 compactBox:SetSize(24, 24)
 compactBox:SetPoint("LEFT", frameBox.label, "RIGHT", 16, 0)
-compactBox.label = window:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+compactBox.label = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 compactBox.label:SetPoint("LEFT", compactBox, "RIGHT", 2, 0)
 compactBox.label:SetText("Compact")
 compactBox:SetScript("OnClick", function(self)
@@ -624,17 +637,17 @@ compactBox:SetScript("OnClick", function(self)
 end)
 ButtonTip(compactBox, "Compact", "The count on the same line as the name, at its right end.")
 
-local hideBox = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+local hideBox = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
 hideBox:SetSize(24, 24)
 hideBox:SetPoint("LEFT", compactBox.label, "RIGHT", 16, 0)
-hideBox.label = window:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+hideBox.label = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 hideBox.label:SetPoint("LEFT", hideBox, "RIGHT", 2, 0)
 hideBox.label:SetText("Hide")
 hideBox:SetScript("OnClick", function(self) SetHidden(self:GetChecked()) end)
 ButtonTip(hideBox, "Hide", "Hides the counts on the screen; the lines keep their show ticks. Same as /kc hide, /kc show shows them again.")
 
 -- sorts the whole list by name, A to Z (the arrows can change it afterwards)
-local sortButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+local sortButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
 sortButton:SetSize(80, 22)
 sortButton:SetPoint("LEFT", hideBox.label, "RIGHT", 20, 0)
 sortButton:SetText("Sort A-Z")
@@ -647,7 +660,7 @@ end)
 ButtonTip(sortButton, "Sort A-Z", "Puts the whole list in alphabetical order. The arrows can change it afterwards.")
 
 -- switches "Sort by kills" on / off; while on, the button stays lit and the arrows are off
-local killsButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+local killsButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
 killsButton:SetSize(100, 22)
 killsButton:SetPoint("LEFT", sortButton, "RIGHT", 6, 0)
 killsButton:SetText("Sort by kills")
@@ -658,7 +671,7 @@ killsButton:SetScript("OnClick", function()
 end)
 ButtonTip(killsButton, "Sort by kills", "On: the list stays ordered by kills, most first (also on the screen), and the arrows are off. Click again (or Sort A-Z) to turn it off.")
 
-local moveHint = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+local moveHint = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 moveHint:SetPoint("BOTTOMRIGHT", -16, 12)
 moveHint:SetText("Alt + drag moves the counts")
 
@@ -844,7 +857,7 @@ local function ShownFirst()
 end
 
 RefreshList = function()
-	if not window:IsShown() or not me then return end
+	if not page:IsVisible() or not me then return end
 	SortByKills()
 	ShownFirst()
 	-- the lines to show: all, or with a search only those whose name (or NPC ID) contains the text
@@ -952,15 +965,17 @@ end
 addButton:SetScript("OnClick", AddTyped)
 input:SetScript("OnEnterPressed", AddTyped)
 
-window:SetScript("OnShow", function(self)
-	message:SetText("")
+window:SetScript("OnShow", function()
 	if portrait then SetPortraitTexture(portrait, "player") end -- the player's face, as in Buff Checker
+end)
+page:SetScript("OnShow", function(self)
+	message:SetText("")
 	C_Timer.After(0, function()
-		if self:IsShown() then self:RegisterEvent("GLOBAL_MOUSE_UP") end
+		if self:IsVisible() then self:RegisterEvent("GLOBAL_MOUSE_UP") end
 	end)
 	RefreshList()
 end)
-window:SetScript("OnHide", function(self)
+page:SetScript("OnHide", function(self)
 	self:UnregisterEvent("GLOBAL_MOUSE_UP")
 end)
 
@@ -1082,7 +1097,7 @@ SlashCmdList.KILLCOUNTER = function(msg)
 		print("Kill Counter: " .. (KillCounterDB.hidden and "hidden - /kc show shows it again." or "shown."))
 		return
 	end
-	window:SetShown(not window:IsShown())
+	ToggleWindow()
 end
 
 ---------------------------------------------------------------------------

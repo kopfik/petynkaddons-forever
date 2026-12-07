@@ -3,5 +3,6 @@
 ## Notes: Counts kills of chosen mobs or players and shows them like the quest tracker. /kc opens the list.
 ## Version: 0.3
 ## SavedVariables: KillCounterDB
+## OptionalDeps: PetynkAddons
 
 KillCounter.lua

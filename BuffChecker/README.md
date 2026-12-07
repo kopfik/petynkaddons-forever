@@ -143,7 +143,7 @@ You do not need to understand this to use the addon, but it explains some things
 
 ## The settings window, piece by piece
 
-Open it with **`/bc`** (also `/buffchecker`), with a middle click on any button, or with the gear button on the bar's frame. Esc, the X or a middle click anywhere over the window closes it. It can also be reached from the game's Options → AddOns → Buff Checker.
+Open it with **`/bc`** (also `/buffchecker`), with a middle click on any button, or with the gear button on the bar's frame. Esc, the X or a middle click anywhere over the window closes it. With [petynkaddons](../PetynkAddons/README.md) installed it can also be opened from its window (`/paf`) or from Options → AddOns → petynkaddons.
 
 **Top line: whose list you are looking at**
 
