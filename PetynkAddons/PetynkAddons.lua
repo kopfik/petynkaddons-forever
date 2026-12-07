@@ -235,6 +235,211 @@ function PetynkAddons.ShowTab(key, show)
 	if window:IsShown() then Select(current) else window:Show() end
 end
 
+---------------------------------------------------------------------------
+-- TRACKER COLUMNS: the trackers of the pack on the screen (Cooldowns, Counters, Kills, Rested)
+-- snap together. A tracker dropped (Alt + drag) with its top edge just under another one joins
+-- its column. In a column the folded-up trackers are on top and the open ones under them, so a
+-- tracker always opens downwards; the one above grows, the ones under it move down.
+-- Alt + drag the top one moves the whole column; any other one is taken out of the column while
+-- dragged, and stays loose when dropped away from the others.
+-- One open at a time (a tick on the Addons tab): opening a tracker of a column folds up the
+-- others in it; Shift + click opens it and leaves the others as they are.
+---------------------------------------------------------------------------
+local SNAP = 30 -- how close (in points) the top edge must be dropped to the bottom of another tracker
+local GAP = 4   -- space between two trackers of a column
+local trackers = {} -- key -> { key, frame, button, collapsed(), setCollapsed(c), pads() }
+
+-- PetynkAddonsDB = { snap = { key -> key of the tracker it was put under (the order of a column) },
+--   colPos = { key of the first of a column -> { left, top } of the column }, accordion }
+local function DB()
+	PetynkAddonsDB = PetynkAddonsDB or {}
+	local db = PetynkAddonsDB
+	db.snap = db.snap or {}
+	db.colPos = db.colPos or {}
+	if db.accordion == nil then db.accordion = true end
+	return db
+end
+
+-- the tracker it was put under (only when that one is there too)
+local function Above(t)
+	return trackers[DB().snap[t.key] or ""]
+end
+
+-- the first tracker of its column (the column's place is kept under its key)
+local function Root(t)
+	local seen = {}
+	while Above(t) and not seen[t] do
+		seen[t] = true
+		t = Above(t)
+	end
+	return t
+end
+
+-- the trackers of a column in the order they were put together
+local function Chain(root)
+	local list, x = { root }, root
+	while x do
+		local nextOne
+		for _, t in pairs(trackers) do
+			if t ~= root and Above(t) == x then nextOne = t break end
+		end
+		if nextOne and #list < 20 then list[#list + 1] = nextOne end
+		x = nextOne
+	end
+	return list
+end
+
+-- the visible top edge of a tracker (with its window frame)
+local function VisibleTop(t)
+	local top = t.frame:GetTop()
+	return top and top + select(1, t.pads())
+end
+
+-- puts the trackers of each column under each other: the folded-up ones first, then the open
+-- ones; a hidden (or empty) tracker leaves no gap
+local function Relayout()
+	local db = DB()
+	for _, root in pairs(trackers) do
+		if not Above(root) then
+			local chain = Chain(root)
+			if #chain > 1 then
+				local pos = db.colPos[root.key]
+				if not pos then -- first time: where the first tracker stands now (the addon put it there)
+					local left, top = root.frame:GetLeft(), VisibleTop(root)
+					if left and top then
+						pos = { left, top }
+						db.colPos[root.key] = pos
+					end
+				end
+				local shown = {}
+				-- (one being dragged out of the column is left out: the others close the gap)
+				for _, t in ipairs(chain) do
+					if t.frame:IsShown() and not t.dragging and t.collapsed() then shown[#shown + 1] = t end
+				end
+				for _, t in ipairs(chain) do
+					if t.frame:IsShown() and not t.dragging and not t.collapsed() then shown[#shown + 1] = t end
+				end
+				if pos then
+					-- first all of them at the top of the column (this also cuts their old ties to each
+					-- other: the game refuses a tie to a frame that is tied to this one), the hidden
+					-- ones stay there unseen; then each shown one under the one before it
+					for _, t in ipairs(chain) do
+						t.first = nil
+					end
+					for _, t in ipairs(chain) do
+						if not t.dragging then
+							t.frame:ClearAllPoints()
+							t.frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos[1], pos[2] - select(1, t.pads()))
+						end
+					end
+					for i = 2, #shown do
+						local t, prev = shown[i], shown[i - 1]
+						local _, bottom = prev.pads()
+						t.frame:ClearAllPoints()
+						t.frame:SetPoint("TOPLEFT", prev.frame, "BOTTOMLEFT", 0, -(GAP + bottom + select(1, t.pads())))
+					end
+					;(shown[1] or root).first = true
+				end
+			end
+		end
+	end
+end
+
+-- takes a tracker out of its column: the one under it takes its place
+local function Unsnap(key)
+	local db = DB()
+	local above = db.snap[key]
+	for k, a in pairs(db.snap) do
+		if a == key then
+			db.snap[k] = above
+			if not above and db.colPos[key] then db.colPos[k] = db.colPos[key] end -- it was the first: the next one keeps the place
+		end
+	end
+	db.snap[key] = nil
+	db.colPos[key] = nil
+end
+
+-- AddTracker{ key = folder name, frame = the tracker, button = the +/- of its top bar,
+-- collapsed() = is it folded up, setCollapsed(c), pads() = room the window frame takes above and
+-- under it (0, 0 without the frame) }: called by the addon after it has put its tracker in place
+function PetynkAddons.AddTracker(info)
+	trackers[info.key] = info
+	info.frame:HookScript("OnShow", Relayout)
+	info.frame:HookScript("OnHide", Relayout)
+	-- Alt + drag of a tracker that is not the top one of a column: it alone is taken out, the
+	-- others close the gap at once (the top one moves the whole column)
+	hooksecurefunc(info.frame, "StartMoving", function()
+		if not info.first and #Chain(Root(info)) > 1 then
+			info.dragging = true
+			Relayout()
+		end
+	end)
+	if info.button then
+		info.button:HookScript("OnClick", function()
+			-- one open at a time: after the addon has opened it
+			if DB().accordion and not IsShiftKeyDown() and not info.collapsed() then
+				local root = Root(info)
+				for _, t in pairs(trackers) do
+					if t ~= info and Root(t) == root and not t.collapsed() then t.setCollapsed(true) end
+				end
+			end
+			Relayout() -- open ones go under the folded-up ones
+		end)
+	end
+	Relayout()
+end
+
+-- TrackerDropped(key): the addon's tracker was dropped after Alt + drag (the addon has saved its
+-- place). Close under another tracker: it goes right under it (also in its own column, to change
+-- the order). The top one of a column dropped elsewhere: the column moves. Any other: it comes loose.
+function PetynkAddons.TrackerDropped(key)
+	local t = trackers[key]
+	if not t then return end
+	t.dragging = nil
+	local db = DB()
+	local root = Root(t)
+	local wholeColumn = t.first and #Chain(root) > 1 -- the top one: the column moved with it
+	local left, top = t.frame:GetLeft(), VisibleTop(t)
+	-- the tracker it was dropped closest under (also in its own column, to change the order)
+	local target, best
+	if left and top then
+		for _, o in pairs(trackers) do
+			if o ~= t and o.frame:IsShown() and not (wholeColumn and Root(o) == root) then
+				local _, oBottom = o.pads()
+				local l, b = o.frame:GetLeft(), o.frame:GetBottom()
+				local d = l and b and math.abs((b - oBottom) - top)
+				if d and math.abs(l - left) <= SNAP and d <= SNAP and (not best or d < best) then target, best = o, d end
+			end
+		end
+	end
+	if target then
+		-- out of where it was, and in right after the target (the one that was after it comes next)
+		Unsnap(key)
+		for k, a in pairs(db.snap) do
+			if a == target.key then db.snap[k] = key end
+		end
+		db.snap[key] = target.key
+	elseif wholeColumn then
+		if left and top then db.colPos[root.key] = { left, top } end
+	else
+		Unsnap(key)
+	end
+	Relayout()
+end
+
+-- the tick on the Addons tab
+local accordionBox = CreateFrame("CheckButton", nil, home, "UICheckButtonTemplate")
+accordionBox:SetSize(24, 24)
+accordionBox:SetPoint("BOTTOMLEFT", 10, 6)
+accordionBox.label = home:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+accordionBox.label:SetPoint("LEFT", accordionBox, "RIGHT", 2, 0)
+accordionBox.label:SetText("Trackers: one open at a time in a column (Shift + click opens more)")
+accordionBox:SetScript("OnClick", function(self) DB().accordion = self:GetChecked() and true or false end)
+accordionBox:SetScript("OnShow", function(self) self:SetChecked(DB().accordion) end)
+local snapHint = home:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+snapHint:SetPoint("BOTTOMRIGHT", -16, 12)
+snapHint:SetText("Alt + drag a tracker under another: they snap")
+
 SLASH_PETYNKADDONS1 = "/paf"
 SLASH_PETYNKADDONS2 = "/petynkaddons"
 SlashCmdList.PETYNKADDONS = function()

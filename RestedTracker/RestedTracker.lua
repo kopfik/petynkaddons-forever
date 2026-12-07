@@ -268,6 +268,8 @@ local function StopMove()
 	tracker:StopMovingOrSizing()
 	local point, _, relPoint, x, y = tracker:GetPoint()
 	RestedTrackerDB.pos = { point, relPoint, x, y }
+	-- with petynkaddons: dropped under another tracker, it snaps to it
+	if PetynkAddons and PetynkAddons.TrackerDropped then PetynkAddons.TrackerDropped("RestedTracker") end
 end
 -- middle click on the "Rested" bar opens / closes the /rested window
 header:EnableMouse(true)
@@ -656,6 +658,13 @@ local function LoadSettings()
 	local before = { level = me.level, xpMax = me.xpMax, rested = me.rested, resting = me.resting, at = me.at }
 	ReadMe()
 	UpdateTracker()
+	-- with petynkaddons the trackers of the pack snap together in columns (see PetynkAddons.AddTracker)
+	if PetynkAddons and PetynkAddons.AddTracker then
+		PetynkAddons.AddTracker({ key = "RestedTracker", frame = tracker, button = header.button,
+			collapsed = function() return RestedTrackerDB.collapsed and not RestedTrackerDB.frame end,
+			setCollapsed = function(c) RestedTrackerDB.collapsed = c or nil; UpdateTracker() end,
+			pads = function() if RestedTrackerDB.frame then return PAD_TOP, PAD_BOTTOM end return 0, 0 end })
+	end
 	C_Timer.After(5, function()
 		ReadMe()
 		CheckLegacy(before)

@@ -357,6 +357,8 @@ local function StopMove()
 	tracker:StopMovingOrSizing()
 	local point, _, relPoint, x, y = tracker:GetPoint()
 	CooldownTrackerDB.pos = { point, relPoint, x, y }
+	-- with petynkaddons: dropped under another tracker, it snaps to it
+	if PetynkAddons and PetynkAddons.TrackerDropped then PetynkAddons.TrackerDropped("CooldownTracker") end
 end
 -- middle click on the "Cooldowns" bar opens / closes the /cdt window
 header:EnableMouse(true)
@@ -969,6 +971,13 @@ local function LoadSettings()
 	end
 	ReadCooldowns()
 	UpdateTracker()
+	-- with petynkaddons the trackers of the pack snap together in columns (see PetynkAddons.AddTracker)
+	if PetynkAddons and PetynkAddons.AddTracker then
+		PetynkAddons.AddTracker({ key = "CooldownTracker", frame = tracker, button = header.button,
+			collapsed = function() return CooldownTrackerDB.collapsed and not CooldownTrackerDB.frame end,
+			setCollapsed = function(c) CooldownTrackerDB.collapsed = c or nil; UpdateTracker() end,
+			pads = function() if CooldownTrackerDB.frame then return PAD_TOP, PAD_BOTTOM end return 0, 0 end })
+	end
 	-- the times go down: show them again now and then, and tell the ones that got ready
 	C_Timer.NewTicker(TICK, function()
 		TellReady()

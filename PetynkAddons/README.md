@@ -34,6 +34,17 @@ Some addons of the pack put their window into the petynkaddons window as a tab (
 
 The other addons of the pack have no entry of their own in Options > AddOns: this page is the only one.
 
+## Tracker columns
+
+The trackers of the pack on the screen (Cooldown Tracker, Custom Counter, Kill Counter, Rested Tracker) snap together into columns:
+
+- **Alt + drag** a tracker and drop it with its top edge just under another tracker: it goes into that tracker's column, right under it. This also changes the order in a column.
+- In a column the folded-up trackers are always on top and the open ones under them, so a tracker always opens downwards and the ones under it move down. Nothing overlaps.
+- **Alt + drag the top tracker** of a column moves the whole column. Any other tracker is taken out of the column as soon as you start dragging it (the others close the gap), and stays loose when you drop it away from the trackers.
+- **One open at a time** (the tick at the bottom of the Addons tab, on by default): opening a tracker of a column folds up the others in it. **Shift + click** its + opens it and leaves the others open too.
+
+Without petynkaddons each tracker stands where you put it, as before.
+
 ## Requirements
 
 - World of Warcraft, Forever client (interface 16001).

@@ -364,6 +364,8 @@ local function StopMove()
 	tracker:StopMovingOrSizing()
 	local point, _, relPoint, x, y = tracker:GetPoint()
 	KillCounterDB.pos = { point, relPoint, x, y }
+	-- with petynkaddons: dropped under another tracker, it snaps to it
+	if PetynkAddons and PetynkAddons.TrackerDropped then PetynkAddons.TrackerDropped("KillCounter") end
 end
 -- middle click on the "Kill Counter" bar opens / closes the /kc window (as Buff Checker's icons do)
 header:EnableMouse(true)
@@ -998,6 +1000,13 @@ local function LoadSettings()
 		tracker:SetPoint(db.pos[1], UIParent, db.pos[2], db.pos[3], db.pos[4])
 	end
 	UpdateTracker()
+	-- with petynkaddons the trackers of the pack snap together in columns (see PetynkAddons.AddTracker)
+	if PetynkAddons and PetynkAddons.AddTracker then
+		PetynkAddons.AddTracker({ key = "KillCounter", frame = tracker, button = header.button,
+			collapsed = function() return KillCounterDB.collapsed and not KillCounterDB.frame end,
+			setCollapsed = function(c) KillCounterDB.collapsed = c or nil; UpdateTracker() end,
+			pads = function() if KillCounterDB.frame then return PAD_TOP, PAD_BOTTOM end return 0, 0 end })
+	end
 end
 
 -- In dungeons, raids and scenarios (and on any map where the game restricts addons) the names and

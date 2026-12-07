@@ -389,6 +389,8 @@ local function StopMove()
 	tracker:StopMovingOrSizing()
 	local point, _, relPoint, x, y = tracker:GetPoint()
 	CustomCounterDB.pos = { point, relPoint, x, y }
+	-- with petynkaddons: dropped under another tracker, it snaps to it
+	if PetynkAddons and PetynkAddons.TrackerDropped then PetynkAddons.TrackerDropped("CustomCounter") end
 end
 -- middle click on the "Custom Counter" bar opens / closes the /cc window
 header:EnableMouse(true)
@@ -1089,6 +1091,13 @@ local function LoadSettings()
 		tracker:SetPoint(db.pos[1], UIParent, db.pos[2], db.pos[3], db.pos[4])
 	end
 	UpdateTracker()
+	-- with petynkaddons the trackers of the pack snap together in columns (see PetynkAddons.AddTracker)
+	if PetynkAddons and PetynkAddons.AddTracker then
+		PetynkAddons.AddTracker({ key = "CustomCounter", frame = tracker, button = header.button,
+			collapsed = function() return CustomCounterDB.collapsed and not CustomCounterDB.frame end,
+			setCollapsed = function(c) CustomCounterDB.collapsed = c or nil; UpdateTracker() end,
+			pads = function() if CustomCounterDB.frame then return PAD_TOP, PAD_BOTTOM end return 0, 0 end })
+	end
 end
 
 -- the amounts change: read them again, once for a burst of events (several bag changes come as one
