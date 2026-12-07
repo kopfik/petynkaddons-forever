@@ -5,7 +5,7 @@
 Rested Tracker is a World of Warcraft addon for the Forever client. It remembers the rested experience of each of your characters, so you see them all on any character:
 
 ```
-Kopfik  13
+13 Kopfik
   - 36%, full in 7d 14h
 ```
 
@@ -29,7 +29,7 @@ It looks and works like its sibling addons Cooldown Tracker and Kill Counter.
 - Remembers whether a character logged out resting (in an inn or a city) or outside, and counts how its rested experience grows while you play others:
   - resting: 5% of a level for every 8 hours, full (150% of a level) in 10 days,
   - outside: 4 times slower.
-- Counts with the **Legacy talent** when you have it: up to 180% of a level, gained 20% faster (the same 10 days from empty to full).
+- Counts with the **Legacy talent** of each character that has it: up to 180% of a level, gained 20% faster (the same 10 days from empty to full).
 - Shows each character with its level, how much rested it has in % of a level and in how long it is full (or a green Full). A "zzz" icon marks the characters that rest in an inn or a city.
 - Characters at the highest level are left out: rested experience is of no use to them.
 
@@ -51,7 +51,7 @@ Type `/rested` or middle-click (mouse wheel) the **Rested** bar on the screen to
 - **logged out**: resting (in an inn or a city) or outside. For the character you play it says "now".
 - **full in**: how long until its rested experience is full.
 - **Remove** forgets a character (a deleted one). It comes back when it logs in again.
-- **Legacy talent**: tick it when you have the talent. It ticks itself when a character has more than 150%.
+- **legacy** (checkbox): tick it for each character that has the Legacy talent. It ticks itself when the character has more than 150%, or when it logs in and has gained more while away (2 hours or more) than it could without the talent.
 - **Compact** puts the numbers on the same line as the name, at its right end.
 - **Frame** puts a window frame around the tracker on the screen. Its X hides it, as **Hide** does.
 - **Hide** hides the tracker on the screen. `/rested hide` and `/rested show` do the same (also from a macro).

@@ -2,7 +2,7 @@
 --
 -- How much rested experience each of your characters has, and in how many days it is full.
 -- Shows it on the screen in the style of the quest tracker (as Cooldown Tracker does):
---     Kopfik  42
+--     42 Kopfik
 --       - 120%, full in 3d 4h
 -- /rested opens the list.
 --
@@ -12,7 +12,9 @@
 --   * resting (an inn or a city): 5% of a level for each 8 hours; outside: a quarter of that
 --   * at most 150% of a level (one and a half levels)
 --   * the Legacy talent: 20% more (up to 180%) and 20% faster - the same 10 days from empty to full
---     in an inn. It is a tick in the list; it ticks itself when a character has more than 150%.
+--     in an inn. Each character has it or not: a tick in its line of the list; it ticks itself when
+--     the character has more than 150%, or gained more while away (2 hours or more) than it could
+--     without the talent.
 
 local TRACKER_WIDTH = 260            -- as wide as the quest tracker
 local PAD_LEFT, PAD_RIGHT = 14, 13   -- space inside the optional window frame (as in Buff Checker)
@@ -27,8 +29,8 @@ local LEGACY = 1.2                   -- the Legacy talent: 20% more and 20% fast
 local RESTING_ICON = "Interface\\CharacterFrame\\UI-StateIcon" -- the "zzz" of the player frame
 
 -- RestedTrackerDB = {
---   chars[charKey] = { class, level, xpMax, rested, at = time(), resting, maxLevel, show },
---   legacy, pos = tracker position, frame = window frame on, compact, hidden, collapsed }
+--   chars[charKey] = { class, level, xpMax, rested, at = time(), resting, maxLevel, show, legacy },
+--   pos = tracker position, frame = window frame on, compact, hidden, collapsed }
 -- rested and xpMax are experience points as the game tells them, saved at the time "at"
 RestedTrackerDB = RestedTrackerDB
 local me, myKey -- RestedTrackerDB.chars[myKey]: this character
@@ -60,9 +62,28 @@ local function ReadMe()
 	me.maxLevel = (IsPlayerAtEffectiveMaxLevel and IsPlayerAtEffectiveMaxLevel())
 		or (maxLevel and me.level >= maxLevel) or nil
 	-- more than 150% can be only with the Legacy talent
-	if me.xpMax > 0 and me.rested > me.xpMax * CAP + 1 and not RestedTrackerDB.legacy then
-		RestedTrackerDB.legacy = true
+	if me.xpMax > 0 and me.rested > me.xpMax * CAP + 1 and not me.legacy then
+		me.legacy = true
 		print("Rested Tracker: " .. myKey .. " has more than 150% rested - counting with the Legacy talent (+20%) from now on.")
+	end
+end
+
+-- after login: did this character gain more while away than it could without the Legacy talent?
+-- (before = what it kept at the last logout; checked a moment after login, when the game knows it)
+local function CheckLegacy(before)
+	if me.legacy or not (before and before.xpMax and before.xpMax > 0 and before.at) then return end
+	if before.level ~= me.level or before.xpMax ~= me.xpMax then return end -- levelled up: not comparable
+	local away = me.at - before.at
+	if away < 2 * 3600 then return end -- too short to tell
+	local gained = (me.rested - (before.rested or 0)) / me.xpMax
+	local without = RATE * (before.resting and 1 or OUTSIDE) * away -- what it gains without the talent
+	if me.rested >= me.xpMax * CAP - 1 then return end -- full: the gain was cut off
+	if without > 0.01 and gained > without * 1.1 then
+		me.legacy = true
+		print(("Rested Tracker: %s gained %d%% while away, %d%% would be without the Legacy talent - counting with it (+20%%) from now on.")
+			:format(myKey, math.floor(gained * 100 + 0.5), math.floor(without * 100 + 0.5)))
+		UpdateTracker()
+		if RefreshList then RefreshList() end
 	end
 end
 
@@ -70,7 +91,7 @@ end
 -- (seconds; 0 = full)
 local function Rested(char)
 	if not char.xpMax or char.xpMax <= 0 then return 0, 0 end
-	local legacy = RestedTrackerDB.legacy and LEGACY or 1
+	local legacy = char.legacy and LEGACY or 1
 	local cap = CAP * legacy
 	local rate = RATE * legacy * (char.resting and 1 or OUTSIDE)
 	local now = (char.rested or 0) / char.xpMax
@@ -116,6 +137,7 @@ local TOP_GAP = 6            -- space under it
 local BLOCK_X = 20           -- lines start this far right of the bar (blockOffsetX)
 local LINE_SPACING = 4       -- between lines (lineSpacing)
 local BLOCK_SPACING = 10     -- between two characters (fromBlockOffsetY)
+local LEVEL_WIDTH = 18       -- the level before the name (two digits)
 
 -- top bar, like "All Objectives", with a +/- button that folds up the whole tracker
 local header = CreateFrame("Frame", nil, tracker)
@@ -260,7 +282,7 @@ local function RestedText(char)
 	return Percent(levels) .. ", full in " .. TimeText(left), false
 end
 
--- one character: its name (class colour) and level, under it "- 120%, full in 3d 4h"; returns the new y
+-- one character: its level and name (class colour), under it "- 120%, full in 3d 4h"; returns the new y
 local n -- lines used so far
 local function AddLine(key, char, y)
 	n = n + 1
@@ -273,28 +295,36 @@ local function AddLine(key, char, y)
 		line.title:SetWordWrap(false)
 		line.count = tracker:CreateFontString(nil, "ARTWORK", font)
 		line.count:SetWidth(TRACKER_WIDTH - BLOCK_X)
-		-- "zzz" left of the name while it rests in an inn or a city
+		-- the level before the name, room for two digits, so the names start in one column
+		line.level = tracker:CreateFontString(nil, "ARTWORK", font)
+		line.level:SetWidth(LEVEL_WIDTH)
+		line.level:SetJustifyH("RIGHT")
+		line.level:SetTextColor(1, 1, 1)
+		-- "zzz" left of the level while it rests in an inn or a city
 		line.icon = tracker:CreateTexture(nil, "ARTWORK")
 		line.icon:SetSize(16, 16)
-		line.icon:SetPoint("RIGHT", line.title, "LEFT", -2, 0)
+		line.icon:SetPoint("RIGHT", line.level, "LEFT", -2, 0)
 		line.icon:SetTexture(RESTING_ICON)
 		line.icon:SetTexCoord(0, 0.5, 0, 0.421875)
 		lines[n] = line
 	end
 	line.title:ClearAllPoints()
-	line.title:SetPoint("TOPLEFT", BLOCK_X, y)
-	line.title:SetText(key .. "  |cffffffff" .. (char.level or "?") .. "|r")
+	line.title:SetPoint("TOPLEFT", BLOCK_X + LEVEL_WIDTH + 5, y)
+	line.title:SetText(key)
+	line.level:ClearAllPoints()
+	line.level:SetPoint("TOPLEFT", BLOCK_X, y)
+	line.level:SetText(char.level or "?")
 	local color = CharColor(char)
 	line.title:SetTextColor(color.r, color.g, color.b)
 	line.count:ClearAllPoints()
 	local compact = RestedTrackerDB.compact
 	if compact then
 		-- compact: the numbers at the right end of the name's line, without the dash
-		line.title:SetWidth(TRACKER_WIDTH - BLOCK_X - 110)
+		line.title:SetWidth(TRACKER_WIDTH - BLOCK_X - LEVEL_WIDTH - 5 - 90)
 		line.count:SetPoint("TOPRIGHT", tracker, "TOPRIGHT", 0, y)
 		line.count:SetJustifyH("RIGHT")
 	else
-		line.title:SetWidth(TRACKER_WIDTH - BLOCK_X)
+		line.title:SetWidth(TRACKER_WIDTH - BLOCK_X - LEVEL_WIDTH - 5)
 		line.count:SetPoint("TOPLEFT", line.title, "BOTTOMLEFT", 0, -LINE_SPACING)
 		line.count:SetJustifyH("LEFT")
 	end
@@ -305,6 +335,7 @@ local function AddLine(key, char, y)
 	line.count:SetTextColor(c.r, c.g, c.b)
 	line.icon:SetShown(char.resting)
 	line.title:Show()
+	line.level:Show()
 	line.count:Show()
 	if compact then return y - line.title:GetStringHeight() - LINE_SPACING * 2 end
 	return y - line.title:GetStringHeight() - LINE_SPACING - line.count:GetStringHeight() - BLOCK_SPACING
@@ -330,6 +361,7 @@ UpdateTracker = function()
 	if n > 0 then y = y + BLOCK_SPACING end -- no gap after the last one
 	for i = n + 1, #lines do
 		lines[i].title:Hide()
+		lines[i].level:Hide()
 		lines[i].count:Hide()
 		lines[i].icon:Hide()
 	end
@@ -397,7 +429,7 @@ message:SetJustifyH("LEFT")
 message:SetHeight(36)
 message:SetJustifyV("TOP")
 
-local COLUMNS = { { "show", 16 }, { "character", 46 }, { "level", 200 }, { "rested", 250 }, { "logged out", 310 }, { "full in", 400 } }
+local COLUMNS = { { "show", 16 }, { "character", 46 }, { "legacy", 174 }, { "level", 215 }, { "rested", 255 }, { "logged out", 310 }, { "full in", 400 } }
 for _, c in ipairs(COLUMNS) do
 	local label = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 	label:SetPoint("TOPLEFT", c[2], -80)
@@ -436,12 +468,6 @@ local compactBox = MakeBox("Compact", "The numbers on the same line as the name,
 end)
 local hideBox = MakeBox("Hide", "Hides the tracker on the screen; the characters keep their show ticks. Same as /rested hide, /rested show shows it again.",
 	function(self) SetHidden(self:GetChecked()) end)
-local legacyBox = MakeBox("Legacy talent", "You have the Legacy talent: rested experience up to 180% of a level (instead of 150%) and gained 20% faster. "
-	.. "It ticks itself when a character has more than 150%.", function(self)
-	RestedTrackerDB.legacy = self:GetChecked() or nil
-	UpdateTracker()
-	RefreshList()
-end)
 
 local moveHint = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 moveHint:SetPoint("BOTTOMRIGHT", -16, 12)
@@ -478,9 +504,21 @@ local function MakeRow(i)
 		fs:SetWordWrap(false)
 		return fs
 	end
-	row.name = Text(36, 150)
-	row.level = Text(190, 40)
-	row.rested = Text(240, 55)
+	row.name = Text(36, 130)
+	row.level = Text(205, 35)
+	row.rested = Text(245, 50)
+
+	-- the Legacy talent of this character
+	row.legacy = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
+	row.legacy:SetSize(24, 24)
+	row.legacy:SetPoint("LEFT", 170, 0)
+	row.legacy:SetScript("OnClick", function(self)
+		row.char.legacy = self:GetChecked() or nil
+		UpdateTracker()
+		RefreshList()
+	end)
+	ButtonTip(row.legacy, "Legacy talent", "This character has the Legacy talent: rested experience up to 180% of a level (instead of 150%) and gained 20% faster. "
+		.. "It ticks itself when the character has more than 150%, or gained more while away than it could without the talent.")
 	row.where = Text(300, 85)
 	row.left = Text(390, 60)
 
@@ -500,7 +538,6 @@ RefreshList = function()
 	frameBox:SetChecked(RestedTrackerDB.frame and true or false)
 	compactBox:SetChecked(RestedTrackerDB.compact and true or false)
 	hideBox:SetChecked(RestedTrackerDB.hidden and true or false)
-	legacyBox:SetChecked(RestedTrackerDB.legacy and true or false)
 	local i = 0
 	for _, key in ipairs(CharOrder()) do
 		local char = RestedTrackerDB.chars[key]
@@ -508,6 +545,7 @@ RefreshList = function()
 		local row = rows[i] or MakeRow(i)
 		row.char, row.key = char, key
 		row.box:SetChecked(char.show ~= false)
+		row.legacy:SetChecked(char.legacy and true or false)
 		row.name:SetText(key)
 		local color = CharColor(char)
 		row.name:SetTextColor(color.r, color.g, color.b)
@@ -557,6 +595,7 @@ local function LoadSettings()
 	RestedTrackerDB = RestedTrackerDB or {}
 	local db = RestedTrackerDB
 	db.chars = db.chars or {}
+	db.legacy = nil -- was one tick for all characters in the first version; it is per character
 	-- one line per character, by name and surname (as in Cooldown Tracker)
 	local name, surname = UnitName("player")
 	myKey = (surname and surname ~= "") and (name .. " " .. surname) or name
@@ -567,8 +606,13 @@ local function LoadSettings()
 		tracker:ClearAllPoints()
 		tracker:SetPoint(db.pos[1], UIParent, db.pos[2], db.pos[3], db.pos[4])
 	end
+	local before = { level = me.level, xpMax = me.xpMax, rested = me.rested, resting = me.resting, at = me.at }
 	ReadMe()
 	UpdateTracker()
+	C_Timer.After(5, function()
+		ReadMe()
+		CheckLegacy(before)
+	end)
 	-- the others gain rested while this one plays: show the numbers again now and then
 	C_Timer.NewTicker(TICK, function()
 		ReadMe()
