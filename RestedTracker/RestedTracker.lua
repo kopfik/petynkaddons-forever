@@ -21,6 +21,7 @@ local PAD_LEFT, PAD_RIGHT = 14, 13   -- space inside the optional window frame (
 local PAD_TOP, PAD_BOTTOM = 33, 14
 local ROW = 28                       -- height of a line in the /rested window
 local TICK = 60                      -- how often the numbers on the screen are updated (seconds)
+local MIN_LEVEL = 6                  -- lower characters (bank alts) are left out, unless added by hand
 
 local RATE = 0.05 / (8 * 3600)       -- resting: part of a level per second (5% per 8 hours)
 local OUTSIDE = 0.25                 -- outside an inn or a city: a quarter of that
@@ -29,7 +30,7 @@ local LEGACY = 1.2                   -- the Legacy talent: 20% more and 20% fast
 local RESTING_ICON = "Interface\\CharacterFrame\\UI-StateIcon" -- the "zzz" of the player frame
 
 -- RestedTrackerDB = {
---   chars[charKey] = { class, level, xpMax, rested, at = time(), resting, maxLevel, show, legacy },
+--   chars[charKey] = { class, level, xpMax, rested, at = time(), resting, maxLevel, show, legacy, added },
 --   pos = tracker position, frame = window frame on, compact, hidden, collapsed }
 -- rested and xpMax are experience points as the game tells them, saved at the time "at"
 RestedTrackerDB = RestedTrackerDB
@@ -108,14 +109,20 @@ local function CharColor(char)
 	return color or NORMAL_FONT_COLOR or { r = 1, g = 0.82, b = 0 }
 end
 
--- the characters that are still levelling: this one first, then the others by name
+-- is the character in the list? Not at the highest level, and at least MIN_LEVEL (a bank alt)
+-- unless added by hand ("Add this character")
+local function Listed(char)
+	return not char.maxLevel and ((char.level or 0) >= MIN_LEVEL or char.added)
+end
+
+-- the characters that are listed: this one first, then the others by name
 local function CharOrder()
 	local keys = {}
 	for key, char in pairs(RestedTrackerDB.chars) do
-		if key ~= myKey and not char.maxLevel then keys[#keys + 1] = key end
+		if key ~= myKey and Listed(char) then keys[#keys + 1] = key end
 	end
 	table.sort(keys)
-	if myKey and not me.maxLevel then table.insert(keys, 1, myKey) end
+	if myKey and Listed(me) then table.insert(keys, 1, myKey) end
 	return keys
 end
 
@@ -389,7 +396,7 @@ end
 ---------------------------------------------------------------------------
 local window = CreateFrame("Frame", "RestedTrackerWindow", UIParent, "ButtonFrameTemplate")
 window:Hide()
-window:SetSize(560, 420)
+window:SetSize(560, 446)
 window:SetPoint("CENTER")
 window:SetToplevel(true)
 window:SetMovable(true)
@@ -424,20 +431,22 @@ end
 
 local message = window:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 message:SetPoint("TOPLEFT", 62, -36)
-message:SetPoint("RIGHT", -16, 0)
+message:SetPoint("RIGHT", -150, 0)
 message:SetJustifyH("LEFT")
-message:SetHeight(36)
+message:SetHeight(62) -- room for five lines
+-- the dark inset starts under the text (its top-left corner moved down; the rest stays)
+if window.Inset then window.Inset:SetPoint("TOPLEFT", 4, -100) end
 message:SetJustifyV("TOP")
 
 local COLUMNS = { { "show", 16 }, { "character", 46 }, { "legacy", 174 }, { "level", 215 }, { "rested", 255 }, { "logged out", 310 }, { "full in", 400 } }
 for _, c in ipairs(COLUMNS) do
 	local label = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-	label:SetPoint("TOPLEFT", c[2], -80)
+	label:SetPoint("TOPLEFT", c[2], -106)
 	label:SetText(c[1])
 end
 
 local scroll = CreateFrame("ScrollFrame", "RestedTrackerScroll", window, "UIPanelScrollFrameTemplate")
-scroll:SetPoint("TOPLEFT", 10, -94)
+scroll:SetPoint("TOPLEFT", 10, -120)
 scroll:SetPoint("BOTTOMRIGHT", -32, 34)
 local content = CreateFrame("Frame", nil, scroll)
 content:SetSize(510, 10)
@@ -473,12 +482,32 @@ local moveHint = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 moveHint:SetPoint("BOTTOMRIGHT", -16, 12)
 moveHint:SetText("Alt + drag moves it")
 
+-- a character below MIN_LEVEL (left out as a bank alt) can be added by hand
+local addButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+addButton:SetSize(130, 22)
+addButton:SetPoint("TOPRIGHT", -14, -40)
+addButton:SetText("Add this character")
+addButton:SetScript("OnClick", function()
+	me.added = true
+	message:SetText("Added " .. myKey .. ".")
+	UpdateTracker()
+	RefreshList()
+end)
+ButtonTip(addButton, "Add this character", "Characters below level " .. MIN_LEVEL .. " (bank alts) are left out. "
+	.. "This adds the character you are logged in on anyway; Remove in its line takes it out again.")
+
 local rows = {}
 
 -- forgets a character (a deleted one); it comes back when it logs in again
 local function Remove(key)
-	RestedTrackerDB.chars[key] = nil
-	message:SetText("Removed " .. key .. ". It comes back when it logs in again.")
+	if key == myKey then
+		me.added = nil -- below MIN_LEVEL: out of the list again (it is still read, as all are)
+		message:SetText("Removed " .. key .. ". \"Add this character\" puts it back.")
+	else
+		local low = (RestedTrackerDB.chars[key].level or 0) < MIN_LEVEL
+		RestedTrackerDB.chars[key] = nil
+		message:SetText("Removed " .. key .. (low and "." or ". It comes back when it logs in again."))
+	end
 	UpdateTracker()
 	RefreshList()
 end
@@ -538,6 +567,7 @@ RefreshList = function()
 	frameBox:SetChecked(RestedTrackerDB.frame and true or false)
 	compactBox:SetChecked(RestedTrackerDB.compact and true or false)
 	hideBox:SetChecked(RestedTrackerDB.hidden and true or false)
+	addButton:SetShown(not Listed(me) and not me.maxLevel)
 	local i = 0
 	for _, key in ipairs(CharOrder()) do
 		local char = RestedTrackerDB.chars[key]
@@ -564,14 +594,15 @@ RefreshList = function()
 			row.left:SetText(TimeText(left))
 			row.left:SetTextColor(1, 1, 1)
 		end
-		row.remove:SetShown(key ~= myKey)
+		row.remove:SetShown(key ~= myKey or (char.added and (char.level or 0) < MIN_LEVEL) or false)
 		row:Show()
 	end
 	for j = i + 1, #rows do rows[j]:Hide() end
 	content:SetHeight(math.max(1, i) * ROW)
 	if (message:GetText() or "") == "" then
 		message:SetText("Each character is added when it logs in. \"logged out\" says whether it was in an inn or a city "
-			.. "(resting, full in 10 days) or outside (4 times slower). Characters at the highest level are left out.")
+			.. "(resting, full in 10 days) or outside (4 times slower). Characters at the highest level and below level " .. MIN_LEVEL
+			.. " (bank alts) are left out; \"Add this character\" adds a low one.")
 	end
 end
 
