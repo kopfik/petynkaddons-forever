@@ -161,18 +161,22 @@ local function Select(i)
 	current = i
 	for j, tab in ipairs(tabs) do tab.frame:SetShown(j == i) end
 	local tab = tabs[i]
-	-- as wide as the widest tab; as high as this one, at most as high as the list of the addons;
-	-- the bottom edge stays where it is, so the tabs under it do not move away from the mouse
+	-- as wide as the widest tab, as high as this one; the bottom edge stays where it is, so the
+	-- tabs under it do not move away from the mouse
 	local width = 0
 	for _, t in ipairs(tabs) do width = math.max(width, t.width) end
-	local height = math.min(tab.height, tabs[1].height)
+	local height = tab.height
 	local left, bottom = window:GetLeft(), window:GetBottom()
 	window:SetSize(width, height)
 	if left and bottom then
 		window:ClearAllPoints()
 		window:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", left, bottom)
 	end
-	if window.Inset then window.Inset:SetPoint("TOPLEFT", 4, tab.insetTop) end
+	if window.Inset then
+		window.Inset:ClearAllPoints()
+		window.Inset:SetPoint("TOPLEFT", 4, tab.insetTop)
+		window.Inset:SetPoint("BOTTOMRIGHT", -6, tab.insetBottom or 26)
+	end
 	SetTitle(tab.title)
 	if #tabs > 1 then PanelTemplates_SetTab(window, i) end
 end
@@ -204,8 +208,9 @@ end)
 PetynkAddons = {}
 
 -- AddTab{ key = folder name, name = text of the tab, title = of the window, frame, width, height,
--- insetTop = where the dark inset starts }: the frame becomes a tab of the /paf window, as big as
--- the window (made for a ButtonFrameTemplate window of that size). Returns true.
+-- insetTop = where the dark inset starts, insetBottom = where it ends (26 when not given) }:
+-- the frame becomes a tab of the /paf window, as big as the window (made for a
+-- ButtonFrameTemplate window of that size). Returns true.
 function PetynkAddons.AddTab(info)
 	tabs[#tabs + 1] = info
 	info.frame:SetParent(window)

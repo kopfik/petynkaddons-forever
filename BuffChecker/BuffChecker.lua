@@ -97,6 +97,7 @@ local spellChecks = {}
 local checkKeys = {} -- list key of each entry in "checks"
 local checkEntries = {} -- and the list entry itself
 local RefreshList    -- the window's list, filled in further down
+local ToggleWindow   -- opens / closes the window (or its tab in /paf), further down
 
 -- race, sex, class, faction and ruleset of the character you are on (saved with it, for the drop-down)
 local function MyDetails()
@@ -508,7 +509,7 @@ border.title:SetJustifyH("CENTER")
 border.title:SetWordWrap(false)
 border.title:SetText("Buff Checker")
 border.gear:SetScript("OnClick", function()
-	BuffCheckerWindow:SetShown(not BuffCheckerWindow:IsShown())
+	ToggleWindow()
 end)
 border.gear:SetScript("OnEnter", function(self)
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -875,7 +876,7 @@ local function CreateButton(i)
 		SetSlot(Spec(me, activeGroup), self.entry, "L", action)
 		ClearCursor()
 		Rebuild()
-		if RefreshList and BuffCheckerWindow:IsShown() then RefreshList() end
+		if RefreshList and BuffCheckerPage:IsVisible() then RefreshList() end
 	end)
 	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
@@ -885,7 +886,7 @@ local function CreateButton(i)
 	-- middle click (mouse wheel) opens / closes the /bc window; it has no click slot, so it casts nothing
 	b:HookScript("PostClick", function(self, mouseButton, down)
 		if mouseButton == "MiddleButton" and not down then
-			BuffCheckerWindow:SetShown(not BuffCheckerWindow:IsShown())
+			ToggleWindow()
 		end
 	end)
 	b:SetScript("OnDragStart", StartMove)
@@ -986,11 +987,23 @@ window:SetScript("OnDragStart", window.StartMoving)
 window:SetScript("OnDragStop", window.StopMovingOrSizing)
 tinsert(UISpecialFrames, "BuffCheckerWindow") -- Esc closes it
 
+-- the content: a page as big as this window. With petynkaddons installed it is a tab of the
+-- petynkaddons window (/paf) instead, and this window is not used.
+local page = CreateFrame("Frame", "BuffCheckerPage", window)
+page:SetAllPoints()
+local paf = PetynkAddons and PetynkAddons.AddTab
+	and PetynkAddons.AddTab({ key = "BuffChecker", name = "Buffs", title = "Buff Checker", frame = page, width = 600, height = 590, insetTop = -116, insetBottom = 30 })
+
+ToggleWindow = function(show)
+	if show == nil then show = not page:IsVisible() end
+	if paf then PetynkAddons.ShowTab("BuffChecker", show) else window:SetShown(show) end
+end
+
 -- Middle click anywhere over the window closes it. The buttons inside the window
 -- take the click themselves, so watch the global mouse-up instead of the window.
 -- (the event is switched on and off in OnShow/OnHide further down)
-window:SetScript("OnEvent", function(self, event, mouseButton)
-	if mouseButton == "MiddleButton" and self:IsMouseOver() then self:Hide() end
+page:SetScript("OnEvent", function(self, event, mouseButton)
+	if mouseButton == "MiddleButton" and self:IsMouseOver() then ToggleWindow(false) end
 end)
 
 if window.SetTitle then
@@ -1001,55 +1014,55 @@ end
 local portrait = (window.PortraitContainer and window.PortraitContainer.portrait) or window.portrait
 
 -- top line: whose ticks are shown / edited
-local charDropDown = CreateFrame("Frame", "BuffCheckerCharDropDown", window, "UIDropDownMenuTemplate")
+local charDropDown = CreateFrame("Frame", "BuffCheckerCharDropDown", page, "UIDropDownMenuTemplate")
 charDropDown:SetPoint("TOPLEFT", 48, -28)
 UIDropDownMenu_SetWidth(charDropDown, 150)
 
-local addCharButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+local addCharButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
 addCharButton:SetSize(96, 22)
 addCharButton:SetPoint("TOPRIGHT", -84, -31)
 addCharButton:SetText("Add this char")
 
-local removeCharButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+local removeCharButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
 removeCharButton:SetSize(70, 22)
 removeCharButton:SetPoint("LEFT", addCharButton, "RIGHT", 4, 0)
 removeCharButton:SetText("Remove")
 
 -- copies the list of the character chosen in the drop-down onto the one you are on
-local copyCharButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+local copyCharButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
 copyCharButton:SetSize(130, 22)
 copyCharButton:SetPoint("LEFT", charDropDown, "RIGHT", -6, 2)
 copyCharButton:SetText("Copy from this char")
 
 -- second line: which talent group of the chosen character is shown / edited (dual spec)
-local specDropDown = CreateFrame("Frame", "BuffCheckerSpecDropDown", window, "UIDropDownMenuTemplate")
+local specDropDown = CreateFrame("Frame", "BuffCheckerSpecDropDown", page, "UIDropDownMenuTemplate")
 specDropDown:SetPoint("TOPLEFT", 48, -60)
 UIDropDownMenu_SetWidth(specDropDown, 90)
 local SPEC_NAME = { "Primary", "Secondary" }
 
 -- buffs you have on you right now -> pick one and add it
-local buffDropDown = CreateFrame("Frame", "BuffCheckerActiveBuffDropDown", window, "UIDropDownMenuTemplate")
+local buffDropDown = CreateFrame("Frame", "BuffCheckerActiveBuffDropDown", page, "UIDropDownMenuTemplate")
 buffDropDown:SetPoint("LEFT", specDropDown, "RIGHT", -28, 0)
 UIDropDownMenu_SetWidth(buffDropDown, 130)
 local pickedBuff -- spell ID chosen in this drop-down
 
-local addBuffButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+local addBuffButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
 addBuffButton:SetSize(70, 22)
 addBuffButton:SetPoint("LEFT", buffDropDown, "RIGHT", -10, 2)
 addBuffButton:SetText("Add")
 
 -- icon size, right of the Add button (Enter applies)
-local sizeBox = CreateFrame("EditBox", nil, window, "InputBoxTemplate")
+local sizeBox = CreateFrame("EditBox", nil, page, "InputBoxTemplate")
 sizeBox:SetSize(32, 20)
 sizeBox:SetPoint("TOPRIGHT", -14, -62)
 sizeBox:SetAutoFocus(false)
 sizeBox:SetNumeric(true)
 sizeBox:SetMaxLetters(2)
-local sizeLabel = window:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+local sizeLabel = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 sizeLabel:SetPoint("RIGHT", sizeBox, "LEFT", -8, 0)
 sizeLabel:SetText("Icon size")
 
-local message = window:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+local message = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 message:SetPoint("TOPLEFT", 14, -98)
 message:SetPoint("RIGHT", -14, 0)
 message:SetJustifyH("LEFT")
@@ -1062,7 +1075,7 @@ if window.Inset then
 	window.Inset:SetPoint("TOPLEFT", 4, -116)
 	window.Inset:SetPoint("BOTTOMRIGHT", -6, 30)
 end
-local scroll = CreateFrame("ScrollFrame", "BuffCheckerScroll", window, "UIPanelScrollFrameTemplate")
+local scroll = CreateFrame("ScrollFrame", "BuffCheckerScroll", page, "UIPanelScrollFrameTemplate")
 scroll:SetPoint("TOPLEFT", 10, -122)
 scroll:SetPoint("BOTTOMRIGHT", -32, 34)
 local content = CreateFrame("Frame", nil, scroll)
@@ -1109,10 +1122,10 @@ local function ArrowButton(parent, direction)
 end
 
 -- bottom: show all icons / save + restore user defaults / restore defaults
-local showAllBox = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+local showAllBox = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
 showAllBox:SetSize(24, 24)
 showAllBox:SetPoint("BOTTOMLEFT", 8, 3)
-local showAllLabel = window:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+local showAllLabel = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 showAllLabel:SetPoint("LEFT", showAllBox, "RIGHT", 2, 0)
 showAllLabel:SetText("Show all")
 showAllBox:SetScript("OnEnter", function(self)
@@ -1127,10 +1140,10 @@ showAllBox:SetScript("OnClick", function(self)
 	Update()
 end)
 
-local frameBox = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+local frameBox = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
 frameBox:SetSize(24, 24)
 frameBox:SetPoint("LEFT", showAllLabel, "RIGHT", 6, 0)
-local frameLabel = window:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+local frameLabel = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 frameLabel:SetPoint("LEFT", frameBox, "RIGHT", 2, 0)
 frameLabel:SetText("Frame")
 frameBox:SetScript("OnEnter", function(self)
@@ -1145,17 +1158,17 @@ frameBox:SetScript("OnClick", function(self)
 	Update()
 end)
 
-local restoreButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+local restoreButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
 restoreButton:SetSize(110, 22)
 restoreButton:SetPoint("BOTTOMRIGHT", -8, 4)
 restoreButton:SetText("Restore defaults")
 
 -- user defaults: the whole list of the character chosen in the drop-down
-local restoreUserButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+local restoreUserButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
 restoreUserButton:SetSize(88, 22)
 restoreUserButton:SetPoint("RIGHT", restoreButton, "LEFT", -2, 0)
 restoreUserButton:SetText("Restore user")
-local saveUserButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+local saveUserButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
 saveUserButton:SetSize(76, 22)
 saveUserButton:SetPoint("RIGHT", restoreUserButton, "LEFT", -2, 0)
 saveUserButton:SetText("Save user")
@@ -1634,11 +1647,14 @@ removeCharButton:SetScript("OnClick", function()
 	RefreshList()
 end)
 
-window:SetScript("OnShow", function(self)
+window:SetScript("OnShow", function()
+	if portrait then SetPortraitTexture(portrait, "player") end -- the player's face, like the character window
+end)
+page:SetScript("OnShow", function(self)
 	-- middle click closes the window; start a frame later, so the middle click
 	-- that just opened it (from an icon under the window) does not close it again
 	C_Timer.After(0, function()
-		if self:IsShown() then self:RegisterEvent("GLOBAL_MOUSE_UP") end
+		if self:IsVisible() then self:RegisterEvent("GLOBAL_MOUSE_UP") end
 	end)
 	-- the icons were closed with the X: opening /bc brings them back
 	if BuffCheckerDB.hidden and not InCombatLockdown() then
@@ -1652,7 +1668,6 @@ window:SetScript("OnShow", function(self)
 		selected = next(BuffCheckerDB.chars)
 	end
 	selectedSpec = activeGroup -- start on the talents you are in
-	if portrait then SetPortraitTexture(portrait, "player") end -- the player's face, like the character window
 	message:SetText(HINT)
 	pickedBuff = nil
 	UIDropDownMenu_SetText(buffDropDown, "Active buffs")
@@ -1661,7 +1676,7 @@ window:SetScript("OnShow", function(self)
 	sizeBox:SetText(SIZE)
 	RefreshList()
 end)
-window:SetScript("OnHide", function(self)
+page:SetScript("OnHide", function(self)
 	self:UnregisterEvent("GLOBAL_MOUSE_UP")
 	-- "show all" is only for setting things up
 	if showAll then
@@ -1724,7 +1739,7 @@ SLASH_BUFFCHECKER1 = "/bc"
 SLASH_BUFFCHECKER2 = "/buffchecker"
 SLASH_BUFFCHECKER3 = "/cbc" -- the old command, kept so it still works
 SlashCmdList["BUFFCHECKER"] = function()
-	window:SetShown(not window:IsShown())
+	ToggleWindow()
 end
 
 ---------------------------------------------------------------------------
@@ -2014,7 +2029,7 @@ bar:SetScript("OnEvent", function(self, event, arg1, ...)
 	if not charKey then return end -- our saved settings are not loaded yet
 	if event == "PLAYER_ENTERING_WORLD" or event == "ACTIVE_TALENT_GROUP_CHANGED" then
 		if SyncSpec() then
-			if BuffCheckerWindow:IsShown() then
+			if BuffCheckerPage:IsVisible() then
 				if selected == charKey then selectedSpec = activeGroup end
 				RefreshList()
 			end
