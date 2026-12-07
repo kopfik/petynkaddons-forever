@@ -116,11 +116,11 @@ end
 
 ---------------------------------------------------------------------------
 -- THE /paf WINDOW: the same as the page, in a window of its own that can be moved (opening the
--- Options would open the game menu too, and lose your target)
+-- Options would open the game menu too, and lose your target). The first tab is the list; an
+-- addon of the pack can add its window as another tab (PetynkAddons.AddTab).
 ---------------------------------------------------------------------------
 local window = CreateFrame("Frame", "PetynkAddonsWindow", UIParent, "ButtonFrameTemplate")
 window:Hide()
-window:SetSize(620, 120 + #ADDONS * 46)
 window:SetPoint("CENTER")
 window:SetToplevel(true)
 window:SetMovable(true)
@@ -130,28 +130,102 @@ window:RegisterForDrag("LeftButton")
 window:SetScript("OnDragStart", window.StartMoving)
 window:SetScript("OnDragStop", window.StopMovingOrSizing)
 tinsert(UISpecialFrames, "PetynkAddonsWindow") -- Esc closes it
-if window.SetTitle then
-	window:SetTitle(TITLE)
-elseif PetynkAddonsWindowTitleText then
-	PetynkAddonsWindowTitleText:SetText(TITLE)
+local function SetTitle(text)
+	if window.SetTitle then
+		window:SetTitle(text)
+	elseif PetynkAddonsWindowTitleText then
+		PetynkAddonsWindowTitleText:SetText(text)
+	end
 end
 local portrait = (window.PortraitContainer and window.PortraitContainer.portrait) or window.portrait
 
-local windowVersion = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+-- the first tab: the list of the addons
+local home = CreateFrame("Frame", nil, window)
+home:SetAllPoints()
+local windowVersion = home:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 windowVersion:SetPoint("TOPLEFT", 66, -40)
 windowVersion:SetText(VERSION_TEXT .. "   (also in Options > AddOns > " .. TITLE .. ")")
 -- the rows start in the dark inset
-local top = CreateFrame("Frame", nil, window)
+local top = CreateFrame("Frame", nil, home)
 top:SetSize(1, 1)
 top:SetPoint("TOPLEFT", 20, -66)
-MakeRows(window, top, -8, -20)
+MakeRows(home, top, -8, -20)
+home:SetScript("OnShow", Refresh)
+
+-- the tabs: { key, name, title, frame, width, height, insetTop, button }
+local tabs = { { key = ADDON_NAME, name = "Addons", title = TITLE, frame = home, width = 620, height = 120 + #ADDONS * 46, insetTop = -60 } }
+local current = 1
+
+local function Select(i)
+	current = i
+	for j, tab in ipairs(tabs) do tab.frame:SetShown(j == i) end
+	local tab = tabs[i]
+	window:SetSize(tab.width, tab.height)
+	if window.Inset then window.Inset:SetPoint("TOPLEFT", 4, tab.insetTop) end
+	SetTitle(tab.title)
+	if #tabs > 1 then PanelTemplates_SetTab(window, i) end
+end
+
+-- a tab button under the window, right of the previous one
+local function MakeTabButton(i)
+	local button = CreateFrame("Button", "PetynkAddonsWindowTab" .. i, window, "PanelTabButtonTemplate")
+	button:SetID(i)
+	button:SetText(tabs[i].name)
+	if i == 1 then
+		button:SetPoint("TOPLEFT", window, "BOTTOMLEFT", 11, 2)
+	else
+		button:SetPoint("LEFT", tabs[i - 1].button, "RIGHT", 3, 0)
+	end
+	button:SetScript("OnClick", function()
+		PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB)
+		Select(i)
+	end)
+	PanelTemplates_TabResize(button, 0)
+	tabs[i].button = button
+end
+
 window:SetScript("OnShow", function()
 	if portrait then SetPortraitTexture(portrait, "player") end -- the player's face, as in the other addons
-	Refresh()
+	Select(current)
 end)
+
+-- for the addons of the pack (they list PetynkAddons in "## OptionalDeps", so this is here first)
+PetynkAddons = {}
+
+-- AddTab{ key = folder name, name = text of the tab, title = of the window, frame, width, height,
+-- insetTop = where the dark inset starts }: the frame becomes a tab of the /paf window, as big as
+-- the window (made for a ButtonFrameTemplate window of that size). Returns true.
+function PetynkAddons.AddTab(info)
+	tabs[#tabs + 1] = info
+	info.frame:SetParent(window)
+	info.frame:ClearAllPoints()
+	info.frame:SetAllPoints()
+	info.frame:Hide()
+	if #tabs == 2 then MakeTabButton(1) end
+	MakeTabButton(#tabs)
+	PanelTemplates_SetNumTabs(window, #tabs)
+	return true
+end
+
+-- ShowTab(key, show): opens the /paf window on that tab, or closes it (show = false)
+function PetynkAddons.ShowTab(key, show)
+	if show == false then
+		window:Hide()
+		return
+	end
+	for i, tab in ipairs(tabs) do
+		if tab.key == key then current = i end
+	end
+	if window:IsShown() then Select(current) else window:Show() end
+end
 
 SLASH_PETYNKADDONS1 = "/paf"
 SLASH_PETYNKADDONS2 = "/petynkaddons"
 SlashCmdList.PETYNKADDONS = function()
-	window:SetShown(not window:IsShown())
+	if window:IsShown() and current == 1 then
+		window:Hide()
+	else
+		current = 1
+		if window:IsShown() then Select(1) else window:Show() end
+	end
 end

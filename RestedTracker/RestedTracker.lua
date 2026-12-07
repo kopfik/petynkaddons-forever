@@ -35,7 +35,7 @@ local RESTING_ICON = "Interface\\CharacterFrame\\UI-StateIcon" -- the "zzz" of t
 -- rested and xpMax are experience points as the game tells them, saved at the time "at"
 RestedTrackerDB = RestedTrackerDB
 local me, myKey -- RestedTrackerDB.chars[myKey]: this character
-local RefreshList, UpdateTracker
+local RefreshList, UpdateTracker, ToggleWindow
 
 local function Secret(v) return issecretvalue ~= nil and issecretvalue(v) end
 
@@ -234,7 +234,7 @@ border.gear.icon:SetTexture("Interface\\WorldMap\\GEAR_64GREY")
 border.gear.icon:SetVertexColor(1, 0.82, 0)
 border.gear.icon:SetPoint("CENTER")
 border.gear.icon:SetSize(16, 16)
-border.gear:SetScript("OnClick", function() RestedTrackerWindow:SetShown(not RestedTrackerWindow:IsShown()) end)
+border.gear:SetScript("OnClick", function() ToggleWindow() end)
 
 border.title = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 border.title:SetPoint("TOPLEFT", border, "TOPLEFT", 8, -5)
@@ -272,7 +272,7 @@ end
 -- middle click on the "Rested" bar opens / closes the /rested window
 header:EnableMouse(true)
 header:SetScript("OnMouseUp", function(self, mouseButton)
-	if mouseButton == "MiddleButton" then RestedTrackerWindow:SetShown(not RestedTrackerWindow:IsShown()) end
+	if mouseButton == "MiddleButton" then ToggleWindow() end
 end)
 for _, f in ipairs({ tracker, border, header }) do
 	f:RegisterForDrag("LeftButton")
@@ -392,7 +392,8 @@ UpdateTracker = function()
 end
 
 ---------------------------------------------------------------------------
--- THE /rested WINDOW
+-- THE /rested WINDOW. Its content is a page: in a window of its own, or a tab of the petynkaddons
+-- window (/paf) when that addon is installed.
 ---------------------------------------------------------------------------
 local window = CreateFrame("Frame", "RestedTrackerWindow", UIParent, "ButtonFrameTemplate")
 window:Hide()
@@ -413,10 +414,23 @@ elseif RestedTrackerWindowTitleText then
 	RestedTrackerWindowTitleText:SetText("Rested Tracker")
 end
 
+-- the content: the size of this window, with the same places for the title, the portrait and the
+-- dark inset (moved down to -100) in both
+local page = CreateFrame("Frame", nil, window)
+page:SetAllPoints()
+local paf = PetynkAddons and PetynkAddons.AddTab
+	and PetynkAddons.AddTab({ key = "RestedTracker", name = "Rested", title = "Rested Tracker", frame = page, width = 560, height = 446, insetTop = -100 })
+
+-- opens or closes it (show = nil: the other of the two)
+ToggleWindow = function(show)
+	if show == nil then show = not page:IsVisible() end
+	if paf then PetynkAddons.ShowTab("RestedTracker", show) else window:SetShown(show) end
+end
+
 -- middle click anywhere over the window closes it (switched on one frame after it opens,
 -- so the middle click that opened it does not close it again)
-window:SetScript("OnEvent", function(self, event, mouseButton)
-	if mouseButton == "MiddleButton" and self:IsMouseOver() then self:Hide() end
+page:SetScript("OnEvent", function(self, event, mouseButton)
+	if mouseButton == "MiddleButton" and self:IsMouseOver() then ToggleWindow(false) end
 end)
 
 local function ButtonTip(button, title, text)
@@ -429,23 +443,23 @@ local function ButtonTip(button, title, text)
 	button:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
-local message = window:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+local message = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 message:SetPoint("TOPLEFT", 62, -36)
 message:SetPoint("RIGHT", -150, 0)
 message:SetJustifyH("LEFT")
 message:SetHeight(62) -- room for five lines
 -- the dark inset starts under the text (its top-left corner moved down; the rest stays)
-if window.Inset then window.Inset:SetPoint("TOPLEFT", 4, -100) end
+if window.Inset then window.Inset:SetPoint("TOPLEFT", 4, -100) end -- (in /paf: insetTop)
 message:SetJustifyV("TOP")
 
 local COLUMNS = { { "show", 16 }, { "character", 46 }, { "legacy", 174 }, { "level", 215 }, { "rested", 255 }, { "logged out", 310 }, { "full in", 400 } }
 for _, c in ipairs(COLUMNS) do
-	local label = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	local label = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 	label:SetPoint("TOPLEFT", c[2], -106)
 	label:SetText(c[1])
 end
 
-local scroll = CreateFrame("ScrollFrame", "RestedTrackerScroll", window, "UIPanelScrollFrameTemplate")
+local scroll = CreateFrame("ScrollFrame", "RestedTrackerScroll", page, "UIPanelScrollFrameTemplate")
 scroll:SetPoint("TOPLEFT", 10, -120)
 scroll:SetPoint("BOTTOMRIGHT", -32, 34)
 local content = CreateFrame("Frame", nil, scroll)
@@ -455,10 +469,10 @@ scroll:SetScrollChild(content)
 -- a tick at the bottom of the window, right of the previous one
 local lastBox
 local function MakeBox(text, tip, onClick)
-	local box = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+	local box = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
 	box:SetSize(24, 24)
 	if lastBox then box:SetPoint("LEFT", lastBox.label, "RIGHT", 16, 0) else box:SetPoint("BOTTOMLEFT", 10, 6) end
-	box.label = window:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+	box.label = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 	box.label:SetPoint("LEFT", box, "RIGHT", 2, 0)
 	box.label:SetText(text)
 	box:SetScript("OnClick", onClick)
@@ -478,12 +492,12 @@ end)
 local hideBox = MakeBox("Hide", "Hides the tracker on the screen; the characters keep their show ticks. Same as /rested hide, /rested show shows it again.",
 	function(self) SetHidden(self:GetChecked()) end)
 
-local moveHint = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+local moveHint = page:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 moveHint:SetPoint("BOTTOMRIGHT", -16, 12)
 moveHint:SetText("Alt + drag moves it")
 
 -- a character below MIN_LEVEL (left out as a bank alt) can be added by hand
-local addButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+local addButton = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
 addButton:SetSize(130, 22)
 addButton:SetPoint("TOPRIGHT", -14, -40)
 addButton:SetText("Add this character")
@@ -563,7 +577,7 @@ local function MakeRow(i)
 end
 
 RefreshList = function()
-	if not window:IsShown() or not me then return end
+	if not page:IsVisible() or not me then return end
 	frameBox:SetChecked(RestedTrackerDB.frame and true or false)
 	compactBox:SetChecked(RestedTrackerDB.compact and true or false)
 	hideBox:SetChecked(RestedTrackerDB.hidden and true or false)
@@ -606,16 +620,18 @@ RefreshList = function()
 	end
 end
 
-window:SetScript("OnShow", function(self)
-	message:SetText("")
+window:SetScript("OnShow", function()
 	if portrait then SetPortraitTexture(portrait, "player") end -- the player's face, as in Buff Checker
+end)
+page:SetScript("OnShow", function(self)
+	message:SetText("")
 	C_Timer.After(0, function()
-		if self:IsShown() then self:RegisterEvent("GLOBAL_MOUSE_UP") end
+		if self:IsVisible() then self:RegisterEvent("GLOBAL_MOUSE_UP") end
 	end)
 	ReadMe()
 	RefreshList()
 end)
-window:SetScript("OnHide", function(self)
+page:SetScript("OnHide", function(self)
 	self:UnregisterEvent("GLOBAL_MOUSE_UP")
 end)
 
@@ -684,7 +700,7 @@ SlashCmdList.RESTEDTRACKER = function(msg)
 		print("Rested Tracker: " .. (RestedTrackerDB.hidden and "hidden - /rested show shows it again." or "shown."))
 		return
 	end
-	window:SetShown(not window:IsShown())
+	ToggleWindow()
 end
 
 ---------------------------------------------------------------------------

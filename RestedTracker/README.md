@@ -44,7 +44,7 @@ The numbers are stored by the game in `WTF/Account/<account>/SavedVariables/Rest
 
 ## Use
 
-Type `/rested` or middle-click (mouse wheel) the **Rested** bar on the screen to open the list. Esc or a middle click in the window closes it.
+Type `/rested` or middle-click (mouse wheel) the **Rested** bar on the screen to open the list. Esc or a middle click in the window closes it. With [petynkaddons](../PetynkAddons/README.md) installed, the list is the **Rested** tab of the petynkaddons window instead of a window of its own.
 
 - **show** (checkbox) says whether the character is on the screen.
 - **character**, **level**, **rested** (in % of a level, as it is now).
