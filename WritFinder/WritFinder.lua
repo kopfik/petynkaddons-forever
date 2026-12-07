@@ -384,7 +384,8 @@ local function TakeMat(step, results, counts)
 	for _, r in ipairs(results) do
 		if counts(r) then
 			m.id = r.itemKey.itemID
-			if not m.price or r.minPrice < m.price then m.price = r.minPrice end
+			-- a line not loaded yet comes with price 0: that is no price
+			if r.minPrice > 0 and (not m.price or r.minPrice < m.price) then m.price = r.minPrice end
 			m.qty = m.qty + (r.totalQuantity or 0)
 		end
 	end
@@ -399,7 +400,7 @@ local function TakeItem(step, results, counts)
 	row.itemPrice, row.itemQty, row.itemID, row.itemCount = nil, 0, nil, count
 	for _, r in ipairs(results) do
 		if counts(r) then
-			if not row.itemPrice or r.minPrice * count < row.itemPrice then
+			if r.minPrice > 0 and (not row.itemPrice or r.minPrice * count < row.itemPrice) then
 				row.itemPrice, row.itemID = r.minPrice * count, r.itemKey.itemID
 			end
 			row.itemQty = row.itemQty + (r.totalQuantity or 0)
@@ -447,7 +448,7 @@ local function Collect(results, tries)
 			if c then
 				local f = found[c.name] or { qty = 0 }
 				found[c.name] = f
-				if not f.price or r.minPrice < f.price then f.price = r.minPrice end
+				if r.minPrice > 0 and (not f.price or r.minPrice < f.price) then f.price = r.minPrice end
 				f.qty = f.qty + (r.totalQuantity or 0)
 			end
 		end
@@ -468,7 +469,7 @@ local function Collect(results, tries)
 					scan.writs[item] = row
 					scan.queue[#scan.queue + 1] = { kind = "item", text = ItemName(item), row = row }
 				end
-				if not row.writPrice or r.minPrice < row.writPrice then row.writPrice = r.minPrice end
+				if r.minPrice > 0 and (not row.writPrice or r.minPrice < row.writPrice) then row.writPrice = r.minPrice end
 				row.writQty = (row.writQty or 0) + (r.totalQuantity or 0)
 			end
 		end

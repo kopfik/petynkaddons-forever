@@ -34,7 +34,7 @@ end
 local function AuctionPrice(itemID)
 	local own = itemID and CraftProfitDB.ah[itemID]
 	-- our own search, unless it is old or a full scan came after it
-	if own and own.price and time() - own.t < FRESH and own.t > (LastFullScan() or 0) then return own.price end
+	if own and own.price and own.price > 0 and time() - own.t < FRESH and own.t > (LastFullScan() or 0) then return own.price end
 	local api = Auctionator and Auctionator.API and Auctionator.API.v1
 	if not (api and api.GetAuctionPriceByItemID and itemID) then return nil end
 	local ok, price = pcall(api.GetAuctionPriceByItemID, CALLER, itemID)
@@ -335,7 +335,8 @@ local function Collect()
 		local id = r.itemKey.itemID
 		local f = found[id] or { qty = 0, t = t }
 		found[id] = f
-		if not f.price or r.minPrice < f.price then f.price = r.minPrice end
+		-- a line not loaded yet comes with price 0: that is no price
+		if r.minPrice and r.minPrice > 0 and (not f.price or r.minPrice < f.price) then f.price = r.minPrice end
 		f.qty = f.qty + (r.totalQuantity or 0)
 	end
 	for n = scan.pos, math.min(scan.pos + BATCH - 1, #scan.queue) do
