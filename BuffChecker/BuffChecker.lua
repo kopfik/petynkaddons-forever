@@ -1837,7 +1837,8 @@ end)
 -- START
 ---------------------------------------------------------------------------
 local function LoadSettings()
-	BuffCheckerDB = BuffCheckerDB or {}
+	-- a first install: nothing to bring over from older versions (no character is added by itself)
+	if BuffCheckerDB == nil then BuffCheckerDB = { perChar = true } end
 	local db = BuffCheckerDB
 	db.chars = db.chars or {}
 	db.durations = db.durations or {} -- key -> buff duration in seconds, as last seen
