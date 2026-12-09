@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Item Worth
 ## Notes: What the items of all your characters are worth on the auction house, and where they lie (needs Syndicator, prices from Auctionator). /worth opens the list.
-## Version: 0.1
+## Version: 0.2
 ## SavedVariables: ItemWorthDB
 ## OptionalDeps: PetynkAddons, Syndicator, Auctionator
 

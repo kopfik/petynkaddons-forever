@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Craft Profit
 ## Notes: Lists the recipes of your professions by the profit of crafting them: auction house price of the product minus the price of the materials (Auctionator prices, vendor prices seen at merchants). /cprofit opens the list.
-## Version: 0.1
+## Version: 0.2
 ## SavedVariables: CraftProfitDB
 ## OptionalDeps: Auctionator
 

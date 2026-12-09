@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Cooldown Tracker
 ## Notes: Follows long cooldowns (Mooncloth, transmutes, any spell or item) on all your characters and shows when they are ready, like the quest tracker. /cdt opens the list.
-## Version: 0.1
+## Version: 0.2
 ## SavedVariables: CooldownTrackerDB
 ## OptionalDeps: PetynkAddons
 
