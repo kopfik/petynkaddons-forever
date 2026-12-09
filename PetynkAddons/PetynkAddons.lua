@@ -15,6 +15,7 @@ local ADDONS = {
 	{ "CustomCounter", "Custom Counter", "How much you have of something (items, gold, currencies, skills, reputations) towards a goal.", "/cc", "CUSTOMCOUNTER" },
 	{ "DisenchantTooltip", "Disenchant Tooltip", "Remembers what your disenchanted items turned into and shows it in their tooltip." },
 	{ "FireBlast2IceLance", "Fire Blast 2 Ice Lance", "The Ice Lance icon instead of Fire Blast in Blizzard's Cooldown Manager." },
+	{ "ItemWorth", "Item Worth", "What the items of all your characters are worth on the auction house, and where they lie (needs Syndicator). Also an icon on the side of the auction house.", "/worth", "ITEMWORTH" },
 	{ "KillCounter", "Kill Counter", "How many of chosen mobs (or players) you have killed, like the quest tracker.", "/kc", "KILLCOUNTER" },
 	{ "MailBank", "Mail Bank", "All items from your mailbox in one window, like one big bag. Opens at the mailbox." },
 	{ "RestedTracker", "Rested Tracker", "Rested experience of all your characters and in how many days it is full, like the quest tracker.", "/rested", "RESTEDTRACKER" },
