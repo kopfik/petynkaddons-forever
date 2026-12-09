@@ -590,8 +590,8 @@ local function Dock(toAH)
 		page:ClearAllPoints()
 		page:SetAllPoints()
 		status:SetPoint("BOTTOMLEFT", 16, 10)
-		-- in /paf the window shows it when its tab is chosen; our own window has only this page
-		page:SetShown(not paf)
+		-- in /paf: shown when its tab is the chosen one; our own window has only this page
+		page:SetShown(not paf or (PetynkAddons.CurrentTab and PetynkAddons.CurrentTab() == "ItemWorth") or false)
 	end
 	RefreshList()
 end

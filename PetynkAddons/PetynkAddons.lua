@@ -160,7 +160,10 @@ local current = 1
 
 local function Select(i)
 	current = i
-	for j, tab in ipairs(tabs) do tab.frame:SetShown(j == i) end
+	-- (a page another window has taken for a while, e.g. Item Worth at the auction house, is left alone)
+	for j, tab in ipairs(tabs) do
+		if tab.frame:GetParent() == window then tab.frame:SetShown(j == i) end
+	end
 	local tab = tabs[i]
 	-- as wide as the widest tab, as high as this one; the bottom edge stays where it is, so the
 	-- tabs under it do not move away from the mouse
@@ -224,6 +227,11 @@ function PetynkAddons.AddTab(info)
 	return true
 end
 
+-- CurrentTab(): the key of the tab shown (or last shown) in the /paf window
+function PetynkAddons.CurrentTab()
+	return tabs[current].key
+end
+
 -- ShowTab(key, show): opens the /paf window on that tab, or closes it (show = false)
 function PetynkAddons.ShowTab(key, show)
 	if show == false then
@@ -278,13 +286,16 @@ end
 
 -- the trackers of a column in the order they were put together
 local function Chain(root)
-	local list, x = { root }, root
+	local list, x, seen = { root }, root, { [root] = true }
 	while x do
 		local nextOne
 		for _, t in pairs(trackers) do
 			if t ~= root and Above(t) == x then nextOne = t break end
 		end
-		if nextOne and #list < 20 then list[#list + 1] = nextOne end
+		-- (a loop in the saved data, A under B under A, must not freeze the game)
+		if not nextOne or seen[nextOne] then break end
+		seen[nextOne] = true
+		list[#list + 1] = nextOne
 		x = nextOne
 	end
 	return list

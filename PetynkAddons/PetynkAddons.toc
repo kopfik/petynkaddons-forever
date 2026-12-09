@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: petynkaddons
-## Notes: One page in Options > AddOns for all Petynk addons: what each one does, whether it is on, and a button that opens it. /paf opens the page.
+## Notes: All Petynk addons in one movable window (/paf): what each one does, whether it is on, a button that opens it, and the windows of several of them as tabs. Also a page in Options > AddOns.
 ## Version: 0.1
 ## SavedVariables: PetynkAddonsDB
 
