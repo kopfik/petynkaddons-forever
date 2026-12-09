@@ -360,9 +360,10 @@ NextQuery = function()
 	status:SetText(("Searching %d - %d of %d items"):format(scan.pos, scan.pos + #keys - 1, #scan.queue))
 	scan.waiting = true
 	C_AuctionHouse.SearchForItemKeys(keys, { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } })
-	local pos = scan.pos
+	-- (this: a search stopped and started again meanwhile is another one, not ours to finish)
+	local pos, this = scan.pos, scan
 	C_Timer.After(10, function() -- no full answer in time: take what is there
-		if scan and scan.waiting and scan.pos == pos then scan.waiting = false Collect() end
+		if scan == this and scan.waiting and scan.pos == pos then scan.waiting = false Collect() end
 	end)
 end
 
@@ -445,9 +446,9 @@ ahEvents:SetScript("OnEvent", function(self, event)
 	-- the results come in parts: wait until all are here and nothing new came for a moment
 	if not C_AuctionHouse.HasFullBrowseResults() then C_AuctionHouse.RequestMoreBrowseResults() end
 	scan.heard = (scan.heard or 0) + 1
-	local heard, pos = scan.heard, scan.pos
+	local heard, pos, this = scan.heard, scan.pos, scan
 	C_Timer.After(0.6, function()
-		if scan and scan.waiting and scan.pos == pos and scan.heard == heard and C_AuctionHouse.HasFullBrowseResults() then
+		if scan == this and scan.waiting and scan.pos == pos and scan.heard == heard and C_AuctionHouse.HasFullBrowseResults() then
 			scan.waiting = false
 			Collect()
 		end
@@ -733,7 +734,16 @@ events:SetScript("OnEvent", function(self, event, arg1)
 		CraftProfitDB.ah = CraftProfitDB.ah or {} -- itemID -> { price, qty, t } of our own Search
 		CraftProfitDB.chars = CraftProfitDB.chars or {}
 		if not CraftProfitDB.sortBy then CraftProfitDB.sortBy, CraftProfitDB.sortDesc = "profit", true end -- the biggest profit first
-		local key = UnitName("player") .. "-" .. (GetRealmName() or "")
+		-- one entry per character, by name and surname (the realm name is empty since the update of
+		-- 2026-11-22). Before 2026-12-09 it was "name-realm", without the surname: two characters of the
+		-- same name shared one. Those old entries are dropped; the recipes are read again when a
+		-- profession window is opened.
+		local name, surname = UnitName("player")
+		local sep = Constants and Constants.CharacterNameSeparatorConsts and Constants.CharacterNameSeparatorConsts.CHARACTERNAME_SURNAME_SEPARATOR or " "
+		local key = (surname and surname ~= "") and (name .. sep .. surname) or name
+		for old in pairs(CraftProfitDB.chars) do
+			if old:find("-", 1, true) then CraftProfitDB.chars[old] = nil end
+		end
 		CraftProfitDB.chars[key] = CraftProfitDB.chars[key] or {}
 		me = CraftProfitDB.chars[key]
 		me.professions = nil -- version 0.1 before 2026-12-05 kept recipes under the wrong profession: read anew

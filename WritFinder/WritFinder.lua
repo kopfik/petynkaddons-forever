@@ -549,9 +549,10 @@ NextQuery = function()
 	end
 	-- not all of the answer came in time: take what is there (only the same names count, so
 	-- results of an earlier search do no harm) and go on with the next one
-	local pos = scan.pos
+	-- (this: a search stopped and started again meanwhile is another one, not ours to finish)
+	local pos, this = scan.pos, scan
 	C_Timer.After(QUERY_TIMEOUT, function()
-		if scan and scan.waiting and scan.pos == pos then
+		if scan == this and scan.waiting and scan.pos == pos then
 			scan.waiting = false
 			Collect(C_AuctionHouse.GetBrowseResults(), 0)
 		end
@@ -1738,9 +1739,9 @@ ah:SetScript("OnEvent", function(self, event, arg1)
 				C_AuctionHouse.RequestMoreBrowseResults() -- more pages of results to come
 			end
 			scan.heard = (scan.heard or 0) + 1
-			local heard, pos = scan.heard, scan.pos
+			local heard, pos, this = scan.heard, scan.pos, scan
 			C_Timer.After(0.6, function()
-				if scan and scan.waiting and scan.pos == pos and scan.heard == heard
+				if scan == this and scan.waiting and scan.pos == pos and scan.heard == heard
 					and C_AuctionHouse.HasFullBrowseResults() then
 					scan.waiting = false
 					Collect(C_AuctionHouse.GetBrowseResults(), 0)
