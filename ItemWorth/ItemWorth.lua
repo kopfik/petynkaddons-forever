@@ -210,13 +210,49 @@ local boundBox = Tick(200, "Soulbound too", "Also the soulbound items. They cann
 	RefreshList()
 end)
 
--- text filter: the item's name or a character's name
+-- one character or all of them
+local charMenu = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
+charMenu:SetWidth(150)
+charMenu:SetPoint("TOPLEFT", 330, -68)
+charMenu:SetDefaultText("All characters")
+local menuReady
+
+-- the characters Syndicator knows (not those hidden in it), by name
+local function CharNames()
+	local names = {}
+	local api = Syndicator and Syndicator.API
+	if not (api and api.GetAllCharacters) then return names end
+	for _, fullName in ipairs(api.GetAllCharacters()) do
+		local c = api.GetByCharacterFullName(fullName)
+		local d = c and c.details
+		if d and not (d.show and d.show.inventory == false) then names[#names + 1] = d.character or fullName end
+	end
+	table.sort(names)
+	return names
+end
+
+local function SetupCharMenu()
+	menuReady = true
+	charMenu:SetupMenu(function(_, root)
+		local function IsChosen(who) return ItemWorthDB.char == who end
+		local function Choose(who)
+			ItemWorthDB.char = who
+			RefreshList()
+		end
+		root:CreateRadio("All characters", function() return ItemWorthDB.char == nil end, function() Choose(nil) end)
+		for _, who in ipairs(CharNames()) do
+			root:CreateRadio(who, IsChosen, Choose, who)
+		end
+	end)
+end
+
+-- text filter: the item's name
 local search = CreateFrame("EditBox", "ItemWorthSearch", page, "SearchBoxTemplate")
-search:SetSize(170, 20)
+search:SetSize(120, 20)
 search:SetPoint("TOPRIGHT", -16, -68)
 search:SetAutoFocus(false)
 search:HookScript("OnTextChanged", function() RefreshList() end)
-ButtonTip(search, "Search", "An item name, or a character name: then only what that character has.")
+ButtonTip(search, "Search", "Only the items whose name has this in it.")
 
 local status = page:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 status:SetPoint("BOTTOMLEFT", 16, 10)
@@ -367,11 +403,12 @@ RefreshList = function()
 
 	local items, gold, chars = Gather()
 	local filter = (search:GetText() or ""):lower():match("^%s*(.-)%s*$")
-	-- a character's name: only what that character has
+	-- one character chosen: only what that character has (a character no longer there: all)
 	local only
 	for _, who in ipairs(chars) do
-		if filter ~= "" and who:lower() == filter then only = who end
+		if who == ItemWorthDB.char then only = who end
 	end
+	if menuReady then charMenu:GenerateMenu() else SetupCharMenu() end
 
 	local list, itemsTotal, charItems = {}, 0, {}
 	for _, e in pairs(items) do
@@ -383,7 +420,7 @@ RefreshList = function()
 			if not MATERIAL_CLASSES[classID] then show = false end
 		end
 		if show and only then show = e.places[only] ~= nil end
-		if show and filter ~= "" and not only and not e.name:lower():find(filter, 1, true) then show = false end
+		if show and filter ~= "" and not e.name:lower():find(filter, 1, true) then show = false end
 		if show then
 			local count, best, bestN, more = 0, nil, 0, -1
 			for who, p in pairs(e.places) do

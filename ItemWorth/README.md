@@ -45,7 +45,8 @@ At the auction house the list is also there: the gold coins icon on the right si
 
 - **Only materials**: only trade goods (cloth, herbs, ore, leather...) and reagents.
 - **Soulbound too**: also the soulbound items, at the merchant price.
-- **Search**: an item name, or the full name of a character: then only what that character has, and the sum of only that character.
+- **All characters** (a list to choose from): one character: then only what that character has, and the sum of only that character.
+- **Search**: only the items whose name has this in it.
 - A click on a column header sorts by it, a second click the other way round.
 - The mouse over an item shows its tooltip, where Syndicator lists who has it and where.
 - Click an item: at the auction house it is searched for (Auctionator). Shift + click puts it into the chat.
