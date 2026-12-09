@@ -359,8 +359,15 @@ border.close:SetScript("OnClick", function()
 end)
 
 -- Alt+drag moves the tracker
-local function StartMove() if IsAltKeyDown() then tracker:StartMoving() end end
+local moving -- true while the tracker is being dragged
+local function StartMove()
+	if IsAltKeyDown() then
+		moving = true
+		tracker:StartMoving()
+	end
+end
 local function StopMove()
+	moving = nil
 	tracker:StopMovingOrSizing()
 	local point, _, relPoint, x, y = tracker:GetPoint()
 	KillCounterDB.pos = { point, relPoint, x, y }
@@ -1060,7 +1067,9 @@ events:SetScript("OnEvent", function(self, event, ...)
 	elseif event == "NAME_PLATE_UNIT_ADDED" then
 		Learn(...)
 	elseif event == "MODIFIER_STATE_CHANGED" then
-		-- the tracker takes the mouse only while Alt is held (to be dragged)
+		-- the tracker takes the mouse only while Alt is held (to be dragged); Alt let go during a drag
+		-- ends the drag here (the mouse-up would not reach the tracker any more)
+		if moving and not IsAltKeyDown() then StopMove() end
 		tracker:EnableMouse(IsAltKeyDown())
 	end
 end)
