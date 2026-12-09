@@ -256,6 +256,7 @@ end
 ---------------------------------------------------------------------------
 local SNAP = 30 -- how close (in points) the top edge must be dropped to the bottom of another tracker
 local GAP = 4   -- space between two trackers of a column
+local OPEN_GAP = 12 -- the same under a tracker without its window frame (its last line ends right at its edge)
 local trackers = {} -- key -> { key, frame, button, collapsed(), setCollapsed(c), pads() }
 
 -- PetynkAddonsDB = { snap = { key -> key of the tracker it was put under (the order of a column) },
@@ -348,7 +349,7 @@ local function Relayout()
 						local t, prev = shown[i], shown[i - 1]
 						local _, bottom = prev.pads()
 						t.frame:ClearAllPoints()
-						t.frame:SetPoint("TOPLEFT", prev.frame, "BOTTOMLEFT", 0, -(GAP + bottom + select(1, t.pads())))
+						t.frame:SetPoint("TOPLEFT", prev.frame, "BOTTOMLEFT", 0, -((prev.pads() > 0 and GAP or OPEN_GAP) + bottom + select(1, t.pads())))
 					end
 					;(shown[1] or root).first = true
 				end
@@ -398,6 +399,12 @@ function PetynkAddons.AddTracker(info)
 			Relayout() -- open ones go under the folded-up ones
 		end)
 	end
+	Relayout()
+end
+
+-- TrackerChanged(): a tracker turned its window frame on or off (its height and pads changed):
+-- the columns are put together again, so they do not overlap
+function PetynkAddons.TrackerChanged()
 	Relayout()
 end
 

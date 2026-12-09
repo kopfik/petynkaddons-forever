@@ -486,6 +486,7 @@ end
 local frameBox = MakeBox("Frame", "A window frame around the tracker on the screen. Move it with Alt + drag.", function(self)
 	RestedTrackerDB.frame = self:GetChecked() or nil
 	UpdateTracker()
+	if PetynkAddons and PetynkAddons.TrackerChanged then PetynkAddons.TrackerChanged() end
 end)
 local compactBox = MakeBox("Compact", "The numbers on the same line as the name, at its right end.", function(self)
 	RestedTrackerDB.compact = self:GetChecked() or nil

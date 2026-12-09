@@ -663,6 +663,7 @@ frameBox.label:SetText("Frame")
 frameBox:SetScript("OnClick", function(self)
 	CustomCounterDB.frame = self:GetChecked() or nil
 	UpdateTracker()
+	if PetynkAddons and PetynkAddons.TrackerChanged then PetynkAddons.TrackerChanged() end
 end)
 ButtonTip(frameBox, "Frame", "A window frame around the counts on the screen. Move them with Alt + drag.")
 

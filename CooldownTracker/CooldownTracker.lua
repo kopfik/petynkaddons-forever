@@ -597,6 +597,7 @@ frameBox.label:SetText("Frame")
 frameBox:SetScript("OnClick", function(self)
 	CooldownTrackerDB.frame = self:GetChecked() or nil
 	UpdateTracker()
+	if PetynkAddons and PetynkAddons.TrackerChanged then PetynkAddons.TrackerChanged() end
 end)
 ButtonTip(frameBox, "Frame", "A window frame around the cooldowns on the screen. Move them with Alt + drag.")
 
