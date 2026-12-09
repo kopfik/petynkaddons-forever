@@ -149,6 +149,8 @@ end
 
 -- TOOLTIP: on every item that was disenchanted before, a heading and one line per material
 local function AddLine(tooltip, itemID)
+	-- on restricted maps the game may hide the item from addons ("secret" value): then nothing
+	if issecretvalue and issecretvalue(itemID) then return end
 	local entry = itemID and DisenchantTooltipDB and DisenchantTooltipDB.items[itemID]
 	if not entry then return end
 	local list = {}
