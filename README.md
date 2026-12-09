@@ -49,4 +49,4 @@ Until December 2026 each addon had its own repository (`buffchecker-forever`, `c
 ## Requirements
 
 - World of Warcraft, Forever client (interface 16001).
-- No other addons or libraries.
+- No other addons or libraries, except Item Worth, which needs Syndicator (Auctionator for the prices).
