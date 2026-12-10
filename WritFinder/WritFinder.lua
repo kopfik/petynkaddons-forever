@@ -12,7 +12,7 @@ local TIER_ORDER = { Apprentice = 1, Journeyman = 2, Expert = 3, Artisan = 4, Ma
 local QUERY_TIMEOUT = 10 -- seconds to wait for the answer to one search
 local BATCH = 100 -- items of known ID in one search; tested in Craft Profit: 100 is fine, 758 at once disconnects you
 -- reputation of a writ, until one of that tier is turned in and its real reputation is seen
-local DEFAULT_TIER_REP = { Journeyman = 75, Expert = 125, Artisan = 200 } -- seen in the game, 2026-12-05
+local DEFAULT_TIER_REP = { Journeyman = 175, Expert = 225, Artisan = 300 } -- seen in the game 2026-12-10 (with +10% Legacy: 193, 248, 330)
 -- writs that ask for more than one of their item (all 149 writ quests checked on wowhead, 2026-12-05)
 local NEED_COUNT = { ["Crafted Solid Shot"] = 200 }
 -- writs whose name is not exactly the name of the item they ask for (wowhead, 2026-12-05)
@@ -619,7 +619,17 @@ local function Learn()
 	turnedIn, gained = nil, nil
 	WritFinderDB.repByItem[item] = amount
 	for _, data in ipairs(WritFinderDB.rows) do
-		if data.item == item and data.tier then WritFinderDB.repByTier[data.tier] = amount end
+		if data.item == item and data.tier then
+			-- a clearly different amount than before for this tier (a higher standing, Legacy
+			-- talents...): what the other writs of the tier gave earlier is old, use this one for them
+			local old = WritFinderDB.repByTier[data.tier]
+			if old and math.abs(old - amount) > 2 then
+				for _, other in ipairs(WritFinderDB.rows) do
+					if other.tier == data.tier and other.item and other.item ~= item then WritFinderDB.repByItem[other.item] = nil end
+				end
+			end
+			WritFinderDB.repByTier[data.tier] = amount
+		end
 	end
 	RefreshList()
 end
@@ -655,9 +665,10 @@ local function LearnCrate(title, money)
 			print(("Writ Finder: \"%s\" gave %d Merchant's Favor and %s."):format(tostring(title), gainedFavor, Money(money or 0)))
 			return
 		end
-		-- a doubled Favor (Performance Bonus) is not the normal reward: not remembered
+		-- a doubled Favor (Performance Bonus) is not the normal reward: not remembered (also not the
+		-- first time: then it is measured against the estimate, which stays until a normal turn-in)
 		local favor = CrateFavor(c)
-		if gainedFavor < favor * 1.5 or not WritFinderDB.crateFavor[c.name] then
+		if gainedFavor < favor * 1.5 then
 			WritFinderDB.crateFavor[c.name] = gainedFavor
 		end
 		if money and money > 0 then WritFinderDB.crateCash[c.name] = money end
@@ -1797,24 +1808,6 @@ local function DeliveryPlace(writItem)
 	return WritFinderDB.delivery[writItem] or QuestiePlace(writItem)
 end
 
--- a waypoint on the map at the place where the writ is delivered
-SetWaypoint = function(writItem)
-	local place = QuestiePlace(writItem)
-	if not (place and place.areaID and place.x) then
-		print("Writ Finder: the place of " .. writItem .. " is not known (needs Questie).")
-		return
-	end
-	local okZ, zoneDB = pcall(QuestieLoader.ImportModule, QuestieLoader, "ZoneDB")
-	local uiMapID = okZ and zoneDB and zoneDB.GetUiMapIdByAreaId and zoneDB:GetUiMapIdByAreaId(place.areaID)
-	if uiMapID and UiMapPoint and C_Map.SetUserWaypoint and (not C_Map.CanSetUserWaypointOnMap or C_Map.CanSetUserWaypointOnMap(uiMapID)) then
-		C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(uiMapID, place.x / 100, place.y / 100))
-		if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
-		print(("Writ Finder: waypoint set - %s, %s (%.1f, %.1f)"):format(place.npc, place.zone, place.x, place.y))
-	else
-		print(("Writ Finder: %s, %s (%.1f, %.1f) - the game does not take a waypoint on that map."):format(place.npc, place.zone, place.x, place.y))
-	end
-end
-
 ---------------------------------------------------------------------------
 -- THE ROUTE (/writs route): the writs you carry (in the bags or taken in the quest log), in the
 -- order to deliver them. The places are turned into positions on the continent, the continent
@@ -1835,6 +1828,22 @@ local function RouteSpot(writItem)
 		if mapID then return q, mapID, q.x / 100, q.y / 100 end
 	end
 	return own or q
+end
+
+-- a waypoint on the map at the place where the writ is delivered (your own turn-in, else Questie's)
+SetWaypoint = function(writItem)
+	local place, uiMapID, x, y = RouteSpot(writItem)
+	if not (place and place.x) then
+		print("Writ Finder: the place of " .. writItem .. " is not known (needs Questie, or deliver it once).")
+		return
+	end
+	if uiMapID and UiMapPoint and C_Map.SetUserWaypoint and (not C_Map.CanSetUserWaypointOnMap or C_Map.CanSetUserWaypointOnMap(uiMapID)) then
+		C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(uiMapID, x, y))
+		if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+		print(("Writ Finder: waypoint set - %s, %s (%.1f, %.1f)"):format(place.npc or "?", place.zone or "?", place.x, place.y))
+	else
+		print(("Writ Finder: %s, %s (%.1f, %.1f) - the game does not take a waypoint on that map."):format(place.npc or "?", place.zone or "?", place.x, place.y))
+	end
 end
 
 -- the continent and the position on it in yards

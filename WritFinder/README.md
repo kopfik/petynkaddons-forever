@@ -30,7 +30,7 @@ Open the auction house and click the **writ icon** on its right side, under the 
 
 **Writs**
 
-- **tier (rep)**: Journeyman (75), Expert (125), Artisan (200). Grey: the reputation of the tier; white: seen when you turned that writ in (with your Legacy reputation bonus).
+- **tier (rep)**: Journeyman (175), Expert (225), Artisan (300). Grey: the reputation of the tier; white: seen when you turned that writ in (with your Legacy reputation bonus).
 - **writ**, **item**, **together**: the cheapest writ, the cheapest item it asks for (Crafted Solid Shot: 200 of them), both together.
 - **per 100 rep**: together / reputation x 100. The list is sorted by it.
 - **a day**: each writ can be turned in once a day. This adds up the reputation from the top of the list down to that line. The mouse over it shows the cost and how many days that takes to the next standing and to Exalted. A click puts all those writs and items into an Auctionator shopping list.
