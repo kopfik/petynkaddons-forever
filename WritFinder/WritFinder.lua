@@ -1226,10 +1226,10 @@ local function MakeRow(i)
 			GameTooltip:AddLine(("%s: %s"):format(st.name, st.label))
 			if st.nextLeft and st.nextLeft > 0 and st.nextLabel ~= "" then
 				GameTooltip:AddDoubleLine(("To %s: %d rep"):format(st.nextLabel, st.nextLeft),
-					("%d days, %s"):format(Days(st.nextLeft, c.rep), Net(Days(st.nextLeft, c.rep) * c.cost)), 0.8, 0.8, 0.8, 1, 1, 1)
+					("%d day%s, %s"):format(Days(st.nextLeft, c.rep), Days(st.nextLeft, c.rep) == 1 and "" or "s", Net(Days(st.nextLeft, c.rep) * c.cost)), 0.8, 0.8, 0.8, 1, 1, 1)
 			end
 			GameTooltip:AddDoubleLine(("To Exalted: %d rep"):format(st.left),
-				("%d days, %s"):format(Days(st.left, c.rep), Net(Days(st.left, c.rep) * c.cost)), 0.8, 0.8, 0.8, 1, 1, 1)
+				("%d day%s, %s"):format(Days(st.left, c.rep), Days(st.left, c.rep) == 1 and "" or "s", Net(Days(st.left, c.rep) * c.cost)), 0.8, 0.8, 0.8, 1, 1, 1)
 			GameTooltip:AddLine("(at the prices of now; writs you have not seen give the reputation of their tier)", 0.6, 0.6, 0.6, true)
 		elseif st then
 			GameTooltip:AddLine(" ")
