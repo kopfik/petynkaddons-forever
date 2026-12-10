@@ -612,6 +612,7 @@ end
 local REP_PATTERN = (FACTION_STANDING_INCREASED or "Reputation with %s increased by %d.")
 	:gsub("[%(%)%.%+%-%*%?%[%]%^%$]", "%%%0"):gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
 
+local writTurnedIn -- { tier, at } of the last writ turned in, until its Coin Pouch comes
 local turnedIn, gained -- { item, at } of the last writ turned in; { amount, at } of the last reputation line
 local function Learn()
 	if not (turnedIn and gained) or math.abs(turnedIn.at - gained.at) > 3 then return end
@@ -704,6 +705,10 @@ questWatch:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
 			end
 			turnedIn = { item = item, at = GetTime() }
 			Learn()
+			-- it also gives a Coin Pouch: which one it is, is seen when it comes into the bags (see COIN POUCH)
+			for _, data in ipairs(WritFinderDB.rows) do
+				if data.item == item and data.tier then writTurnedIn = { tier = data.tier, at = GetTime() } break end
+			end
 			C_Timer.After(1, RefreshList) -- the writ is now done today
 		end
 	elseif type(arg1) == "string" and not Secret(arg1) then
@@ -717,6 +722,95 @@ questWatch:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
 		end
 	end
 end)
+
+---------------------------------------------------------------------------
+-- COIN POUCH: each writ also gives a Coin Pouch with some money in it (random). The pouch that
+-- comes into the bags right after a writ is turned in belongs to that writ's tier (by its item ID,
+-- so the order you open them in does not matter). Opened: the money that came in at the same moment
+-- as a pouch went out of the bags is remembered for its tier. The average makes 100 reputation cheaper.
+-- One kind of pouch for several tiers: its money counts for all of them ("any").
+---------------------------------------------------------------------------
+local PouchMoney -- (the rest is in this block only: the file is near Lua's limit of 200 locals)
+do
+local POUCH_NAME = "Coin Pouch"
+local POUCH_KEEP = 10 -- the last N openings of each tier make the average
+
+-- item ID -> how many Coin Pouches of it are in the bags
+local function PouchCounts()
+	local counts = {}
+	for bag = 0, (NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4) do
+		for slot = 1, C_Container.GetContainerNumSlots(bag) do
+			local info = C_Container.GetContainerItemInfo(bag, slot)
+			local link = info and info.hyperlink
+			if link and info.itemID and not Secret(link) and link:find("[" .. POUCH_NAME .. "]", 1, true) then
+				counts[info.itemID] = (counts[info.itemID] or 0) + (info.stackCount or 1)
+			end
+		end
+	end
+	return counts
+end
+
+-- average money of one pouch of this tier (else of all pouches opened), and whether it is the latter
+function PouchMoney(tier)
+	local function Avg(list) if list and #list > 0 then local sum = 0 for _, v in ipairs(list) do sum = sum + v end return sum / #list end end
+	local avg = Avg(WritFinderDB.pouch[tier])
+	if avg then return math.floor(avg + 0.5), false end
+	local all = {}
+	for _, list in pairs(WritFinderDB.pouch) do for _, v in ipairs(list) do all[#all + 1] = v end end
+	avg = Avg(all)
+	if avg then return math.floor(avg + 0.5), true end
+end
+
+local pouches, money, opened, earned -- counts in the bags, money now; { id, at } of a pouch gone, { amount, at } of money that came
+local function PouchOpened()
+	if not (opened and earned) or math.abs(opened.at - earned.at) > 2 then return end
+	local amount, tier = earned.amount, WritFinderDB.pouchTier[opened.id]
+	opened, earned = nil, nil
+	if not tier or tier == true then tier = "any" end
+	local list = WritFinderDB.pouch[tier] or {}
+	WritFinderDB.pouch[tier] = list
+	list[#list + 1] = amount
+	while #list > POUCH_KEEP do table.remove(list, 1) end
+	RefreshList()
+end
+
+local pouchWatch = CreateFrame("Frame")
+pouchWatch:RegisterEvent("PLAYER_ENTERING_WORLD")
+pouchWatch:RegisterEvent("BAG_UPDATE_DELAYED")
+pouchWatch:RegisterEvent("PLAYER_MONEY")
+pouchWatch:SetScript("OnEvent", function(self, event)
+	if not WritFinderDB then return end
+	if event == "PLAYER_MONEY" then
+		local now = GetMoney()
+		if money and now > money then
+			earned = { amount = now - money, at = GetTime() }
+			PouchOpened()
+		end
+		money = now
+		return
+	end
+	money = money or GetMoney()
+	local counts = PouchCounts()
+	if pouches then
+		for id, n in pairs(counts) do
+			-- a new pouch right after a writ: its kind belongs to that tier (true: seen with more tiers)
+			if n > (pouches[id] or 0) and writTurnedIn and GetTime() - writTurnedIn.at < 5 then
+				local known = WritFinderDB.pouchTier[id]
+				if known == nil then WritFinderDB.pouchTier[id] = writTurnedIn.tier
+				elseif known ~= writTurnedIn.tier then WritFinderDB.pouchTier[id] = true end
+				writTurnedIn = nil
+			end
+		end
+		for id, n in pairs(pouches) do
+			if (counts[id] or 0) < n then
+				opened = { id = id, at = GetTime() }
+				PouchOpened()
+			end
+		end
+	end
+	pouches = counts
+end)
+end
 
 ---------------------------------------------------------------------------
 -- WHERE YOU STAND with the writ faction, and how much is left to Exalted
@@ -928,7 +1022,7 @@ Header(writView, headers, COL_WRIT, 88, "writ", "writ", "The cheapest writ on th
 Header(writView, headers, COL_ITEM, 88, "item", "item", "The cheapest of the item the writ asks for.", true)
 Header(writView, headers, COL_TOTAL, 88, "total", "together", "Writ and item together: what one turn-in costs.", true)
 Header(writView, headers, COL_DAY, 60, "day", "a day", "Each writ can be turned in once a day. This column adds up the writs from the top of the list down to this line: the reputation you get in one day when you do all of them. Writs turned in today are grey with 'done' and do not count. The mouse over a number shows what they cost together and how many days that takes to Exalted.", true)
-Header(writView, headers, COL_PER, 88, "per", "per 100 rep", "What 100 reputation costs with this writ: together / reputation x 100. A dearer writ that gives more reputation can be cheaper here.", true)
+Header(writView, headers, COL_PER, 88, "per", "per 100 rep", "What 100 reputation costs with this writ: (together - the money of its Coin Pouch) / reputation x 100. A dearer writ that gives more reputation can be cheaper here.", true)
 
 local scroll = CreateFrame("ScrollFrame", "WritFinderScroll", writView, "UIPanelScrollFrameTemplate")
 scroll:SetPoint("TOPLEFT", 10, -76)
@@ -998,6 +1092,9 @@ local function PriceCell(row, x, which)
 		else
 			GameTooltip:AddLine(data.item .. ": price of 100 reputation")
 			GameTooltip:AddLine(rep and ("%d reputation per writ"):format(rep) or "Reputation of this tier not known yet.", 1, 1, 1)
+			local pouch, other = PouchMoney(data.tier)
+			GameTooltip:AddLine(pouch and ("Coin Pouch: about %s back%s"):format(Money(pouch), other and " (from other tiers)" or "")
+				or "Coin Pouch: not opened yet, not counted.", 1, 1, 1)
 		end
 		-- the prices of the last searches
 		local history = WritFinderDB.history[data.item]
@@ -1158,8 +1255,10 @@ local function Total(data)
 end
 
 -- the price of 100 reputation with this writ
+-- (minus the money of the Coin Pouch the writ gives, as an average of the pouches opened)
 local function PerRep(data)
 	local total, rep = Total(data), RepOf(data)
+	if total and not data.receipt then total = total - (PouchMoney(data.tier) or 0) end
 	if total and rep and rep > 0 then return math.floor(total * 100 / rep + 0.5) end
 end
 
@@ -1716,6 +1815,8 @@ ah:SetScript("OnEvent", function(self, event, arg1)
 			WritFinderDB.hideTier = WritFinderDB.hideTier or {}
 			WritFinderDB.repByItem = WritFinderDB.repByItem or {} -- writ item -> reputation seen at its turn-in
 			WritFinderDB.repByTier = WritFinderDB.repByTier or {} -- tier -> reputation of the last writ of it turned in
+			WritFinderDB.pouch = WritFinderDB.pouch or {} -- tier -> money of the last Coin Pouches opened
+			WritFinderDB.pouchTier = WritFinderDB.pouchTier or {} -- pouch item ID -> tier of the writs that give it (true: several tiers)
 			WritFinderDB.crates = WritFinderDB.crates or {} -- crate name -> { price, qty } of the last search
 			WritFinderDB.mats = WritFinderDB.mats or {} -- material name -> { price (one), qty } of the last search
 			WritFinderDB.ids = WritFinderDB.ids or {} -- writ item / material name -> item ID (for the searches in batches)
