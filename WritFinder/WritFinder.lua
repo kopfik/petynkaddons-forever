@@ -1212,17 +1212,24 @@ local function MakeRow(i)
 		GameTooltip:AddLine(("The writs from the top down to %s"):format(row.data.item))
 		GameTooltip:AddDoubleLine("Writs a day", c.n, 0.8, 0.8, 0.8, 1, 1, 1)
 		GameTooltip:AddDoubleLine("Reputation a day", c.rep, 0.8, 0.8, 0.8, 1, 1, 1)
-		GameTooltip:AddDoubleLine("Cost a day", Cost(c.cost), 0.8, 0.8, 0.8, 1, 1, 1)
+		-- net gold: what you are left with after the Coin Pouches, + green you earn, - red you pay
+		local function Net(cost)
+			if cost <= 0 then return Cost(cost) end
+			return "|cffff4040-|r" .. Money(cost)
+		end
+		GameTooltip:AddDoubleLine("Upfront cost", Money(c.buy), 0.8, 0.8, 0.8, 1, 1, 1)
+		GameTooltip:AddDoubleLine("Net gold per day", Net(c.cost), 0.8, 0.8, 0.8, 1, 1, 1)
+		GameTooltip:AddLine("(upfront: the auction house prices; net: after the money of the Coin Pouches)", 0.6, 0.6, 0.6, true)
 		local st = Standing()
 		if st and st.left then
 			GameTooltip:AddLine(" ")
 			GameTooltip:AddLine(("%s: %s"):format(st.name, st.label))
 			if st.nextLeft and st.nextLeft > 0 and st.nextLabel ~= "" then
 				GameTooltip:AddDoubleLine(("To %s: %d rep"):format(st.nextLabel, st.nextLeft),
-					("%d days, %s"):format(Days(st.nextLeft, c.rep), Cost(Days(st.nextLeft, c.rep) * c.cost)), 0.8, 0.8, 0.8, 1, 1, 1)
+					("%d days, %s"):format(Days(st.nextLeft, c.rep), Net(Days(st.nextLeft, c.rep) * c.cost)), 0.8, 0.8, 0.8, 1, 1, 1)
 			end
 			GameTooltip:AddDoubleLine(("To Exalted: %d rep"):format(st.left),
-				("%d days, %s"):format(Days(st.left, c.rep), Cost(Days(st.left, c.rep) * c.cost)), 0.8, 0.8, 0.8, 1, 1, 1)
+				("%d days, %s"):format(Days(st.left, c.rep), Net(Days(st.left, c.rep) * c.cost)), 0.8, 0.8, 0.8, 1, 1, 1)
 			GameTooltip:AddLine("(at the prices of now; writs you have not seen give the reputation of their tier)", 0.6, 0.6, 0.6, true)
 		elseif st then
 			GameTooltip:AddLine(" ")
@@ -1656,7 +1663,7 @@ RefreshList = function()
 		return a.item < b.item
 	end)
 
-	local cumRep, cumCost, cumN = 0, 0, 0
+	local cumRep, cumCost, cumN, cumBuy = 0, 0, 0, 0
 	for i, data in ipairs(list) do
 		local row = rows[i] or MakeRow(i)
 		row.data = data
@@ -1671,7 +1678,8 @@ RefreshList = function()
 			row.day.text:SetText("|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t |cff20ff20done|r")
 		elseif total and repValue then
 			cumRep, cumCost, cumN = cumRep + repValue, cumCost + PerRep(data, true), cumN + 1 -- after the Coin Pouch
-			row.cum = { rep = cumRep, cost = cumCost, n = cumN }
+			cumBuy = cumBuy + total -- what you pay at the auction house first, before any pouch is opened
+			row.cum = { rep = cumRep, cost = cumCost, n = cumN, buy = cumBuy }
 			row.day.text:SetText(cumRep)
 		else
 			row.cum = nil
