@@ -2014,16 +2014,23 @@ bar:RegisterEvent("BAG_UPDATE_DELAYED")
 bar:RegisterUnitEvent("UNIT_AURA", "player")
 bar:RegisterUnitEvent("UNIT_INVENTORY_CHANGED", "player")
 bar:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+-- saved position and hidden state; after a /reload in combat it waits until the combat ends
+local placePending = false
+local function PlaceBar()
+	if InCombatLockdown() then placePending = true return end
+	placePending = false
+	if BuffCheckerDB.hidden then bar:Hide() end
+	local pos = BuffCheckerDB.pos
+	if pos then
+		bar:ClearAllPoints()
+		bar:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+	end
+end
 bar:SetScript("OnEvent", function(self, event, arg1, ...)
 	if event == "ADDON_LOADED" then
 		if arg1 ~= ADDON then return end
 		LoadSettings()
-		if BuffCheckerDB.hidden and not InCombatLockdown() then bar:Hide() end
-		local pos = BuffCheckerDB.pos
-		if pos and not InCombatLockdown() then
-			bar:ClearAllPoints()
-			bar:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
-		end
+		PlaceBar()
 		Rebuild()
 		return
 	end
@@ -2051,6 +2058,7 @@ bar:SetScript("OnEvent", function(self, event, arg1, ...)
 		OnPlayerCast(spellID)
 		return
 	end
+	if event == "PLAYER_REGEN_ENABLED" and placePending then PlaceBar() end
 	if needRebuild then
 		Rebuild()
 	else
