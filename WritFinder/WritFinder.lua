@@ -1218,13 +1218,14 @@ local function MakeRow(i)
 			return "|cffff4040-|r" .. Money(cost)
 		end
 		GameTooltip:AddDoubleLine("Upfront cost", Money(c.buy), 0.8, 0.8, 0.8, 1, 1, 1)
+		GameTooltip:AddDoubleLine("Back from Coin Pouches", "|cff20ff20+|r" .. Money(c.buy - c.cost), 0.8, 0.8, 0.8, 1, 1, 1)
 		GameTooltip:AddDoubleLine("Net gold per day", Net(c.cost), 0.8, 0.8, 0.8, 1, 1, 1)
-		GameTooltip:AddLine("(upfront: the auction house prices; net: after the money of the Coin Pouches)", 0.6, 0.6, 0.6, true)
+		GameTooltip:AddLine("(upfront: what the writs and items cost on the auction house; back: the money in the Coin Pouches the writs give; net: back - upfront)", 0.6, 0.6, 0.6, true)
 		local st = Standing()
 		if st and st.left then
 			GameTooltip:AddLine(" ")
 			GameTooltip:AddLine(("%s: %s"):format(st.name, st.label))
-			if st.nextLeft and st.nextLeft > 0 and st.nextLabel ~= "" then
+			if st.nextLeft and st.nextLeft > 0 and st.nextLabel ~= "" and st.nextLeft ~= st.left then
 				GameTooltip:AddDoubleLine(("To %s: %d rep"):format(st.nextLabel, st.nextLeft),
 					("%d day%s, %s"):format(Days(st.nextLeft, c.rep), Days(st.nextLeft, c.rep) == 1 and "" or "s", Net(Days(st.nextLeft, c.rep) * c.cost)), 0.8, 0.8, 0.8, 1, 1, 1)
 			end
