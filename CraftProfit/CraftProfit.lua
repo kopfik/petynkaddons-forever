@@ -275,7 +275,7 @@ local profitBox = Tick(80, "Only profit", "Show only the recipes that earn somet
 	CraftProfitDB.onlyProfit = self:GetChecked() or nil
 	RefreshList()
 end)
-local learnBox = Tick(370, "Not learned", "Also the recipes of your professions you have not learned yet (from AtlasLoot), in blue: what would be worth learning. The mouse over one shows the skill it needs and the pattern or formula that teaches it.", function(self)
+local learnBox = Tick(370, "Not learned", "Also the recipes of your professions you have not learned yet (from AtlasLoot), faded: what would be worth learning. The mouse over one shows the skill it needs and the pattern or formula that teaches it.", function(self)
 	CraftProfitDB.showLearn = self:GetChecked() or nil
 	RefreshList()
 end)
@@ -455,7 +455,8 @@ ahEvents:SetScript("OnEvent", function(self, event)
 	end)
 end)
 
-local C_PROF, C_NAME, C_COST, C_SELLS, C_PROFIT, C_MARGIN, C_SUPPLY = 4, 96, 316, 406, 496, 586, 640
+local C_PROF, C_NAME, C_COST, C_SELLS, C_PROFIT, C_MARGIN, C_SUPPLY = 4, 34, 302, 390, 478, 566, 624
+local PRICE_W = 86 -- width of a price column
 
 -- the column headers; a click sorts by that column, a second click the other way round
 local headers = {}
@@ -484,13 +485,13 @@ local function Header(x, width, key, text, tip, right)
 	h.key, h.right = key, right
 	headers[#headers + 1] = h
 end
-Header(C_PROF, 90, "prof", "profession", "The profession of the recipe.")
-Header(C_NAME, 216, "name", "product", "What the recipe makes (x3: a craft makes 3). The mouse over it shows the materials and their prices.")
-Header(C_COST, 88, "cost", "materials", "The materials of one craft, each at the cheaper of auction house and vendor.", true)
-Header(C_SELLS, 88, "sells", "sells for", "The products of one craft at the auction house price, minus its 5 % cut.", true)
-Header(C_PROFIT, 88, "profit", "profit", "Sells for - materials.", true)
-Header(C_MARGIN, 50, "margin", "%", "Profit in % of the materials.", true)
-Header(C_SUPPLY, 60, "supply", "on AH", "How many were on the auction house at Auctionator's last scan. Many: it may sell slowly.", true)
+Header(C_PROF, 28, "prof", "Prof", "The profession of the recipe (its icon; the mouse over it shows the name).")
+Header(C_NAME, 266, "name", "Product", "What the recipe makes, in the colour of its quality (x3: a craft makes 3). The mouse over it shows the materials and their prices.")
+Header(C_COST, PRICE_W, "cost", "Materials", "The materials of one craft, each at the cheaper of auction house and vendor.", true)
+Header(C_SELLS, PRICE_W, "sells", "Sells For", "The products of one craft at the auction house price, minus its 5 % cut.", true)
+Header(C_PROFIT, PRICE_W, "profit", "Profit", "Sells for - materials.", true)
+Header(C_MARGIN, 56, "margin", "%", "Profit in % of the materials.", true)
+Header(C_SUPPLY, 84, "supply", "On AH", "How many were on the auction house at Auctionator's last scan. Many: it may sell slowly.", true)
 
 local scroll = CreateFrame("ScrollFrame", "CraftProfitScroll", panel, "UIPanelScrollFrameTemplate")
 scroll:SetPoint("TOPLEFT", 10, -76)
@@ -524,6 +525,15 @@ end
 local ROW = 20
 local rows = {}
 
+-- the icon of each profession (the game's own)
+local PROF_ICONS = {
+	Alchemy = "Interface\\Icons\\Trade_Alchemy", Blacksmithing = "Interface\\Icons\\Trade_BlackSmithing",
+	Enchanting = "Interface\\Icons\\Trade_Engraving", Engineering = "Interface\\Icons\\Trade_Engineering",
+	Leatherworking = "Interface\\Icons\\Trade_LeatherWorking", Tailoring = "Interface\\Icons\\Trade_Tailoring",
+	Cooking = "Interface\\Icons\\INV_Misc_Food_15", ["First Aid"] = "Interface\\Icons\\Spell_Holy_SealOfSacrifice",
+	Mining = "Interface\\Icons\\Trade_Mining", Smelting = "Interface\\Icons\\Trade_Mining",
+}
+
 local function Cell(row, x, width, right)
 	local fs = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	fs:SetPoint("LEFT", x, 0)
@@ -537,15 +547,31 @@ local function MakeRow(i)
 	local row = CreateFrame("Frame", nil, content)
 	row:SetSize(710, ROW)
 	row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
-	row.bg = row:CreateTexture(nil, "BACKGROUND")
-	row.bg:SetPoint("TOPLEFT", 0, -1)
-	row.bg:SetPoint("BOTTOMRIGHT", 0, 1)
-	row.bg:SetColorTexture(1, 1, 1, 0.06)
+	-- the lighter bands behind the line: one per column, with a thin gap between them like between the lines
+	local edges = { 0, C_NAME - 1, C_COST - 1, C_SELLS - 1, C_PROFIT - 1, C_MARGIN - 1, C_SUPPLY - 1, 710 }
+	for n = 1, #edges - 1 do
+		local band = row:CreateTexture(nil, "BACKGROUND")
+		band:SetPoint("TOPLEFT", edges[n] + (n > 1 and 1 or 0), -1)
+		band:SetPoint("BOTTOMRIGHT", row, "BOTTOMLEFT", edges[n + 1] - (n < #edges - 1 and 1 or 0), 1)
+		band:SetColorTexture(1, 1, 1, 0.06)
+	end
 
-	row.prof = Cell(row, C_PROF, 90)
+	-- the profession as its icon; the mouse over it shows the name
+	row.prof = CreateFrame("Frame", nil, row)
+	row.prof:SetSize(16, 16)
+	row.prof:SetPoint("LEFT", C_PROF + 4, 0)
+	row.prof.icon = row.prof:CreateTexture(nil, "ARTWORK")
+	row.prof.icon:SetAllPoints()
+	row.prof:SetScript("OnEnter", function(self)
+		if not self.name then return end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		GameTooltip:AddLine(self.name)
+		GameTooltip:Show()
+	end)
+	row.prof:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	-- the product: tooltip with the materials; click searches it, shift + click buys the materials
 	row.name = CreateFrame("Button", nil, row)
-	row.name:SetSize(214, ROW - 2)
+	row.name:SetSize(266, ROW - 2)
 	row.name:SetPoint("LEFT", C_NAME, 0)
 	row.name.text = row.name:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
 	row.name.text:SetAllPoints()
@@ -617,11 +643,11 @@ local function MakeRow(i)
 			end
 		end
 	end)
-	row.cost = Cell(row, C_COST, 88, true)
-	row.sells = Cell(row, C_SELLS, 88, true)
-	row.profit = Cell(row, C_PROFIT, 88, true)
-	row.margin = Cell(row, C_MARGIN, 50, true)
-	row.supply = Cell(row, C_SUPPLY, 60, true)
+	row.cost = Cell(row, C_COST, PRICE_W, true)
+	row.sells = Cell(row, C_SELLS, PRICE_W, true)
+	row.profit = Cell(row, C_PROFIT, PRICE_W, true)
+	row.margin = Cell(row, C_MARGIN, 56, true)
+	row.supply = Cell(row, C_SUPPLY, 84, true)
 	rows[i] = row
 	return row
 end
@@ -691,10 +717,18 @@ RefreshList = function()
 	for i, e in ipairs(list) do
 		local row = rows[i] or MakeRow(i)
 		row.recipe, row.recipeID = e.r, e.id
-		row.prof:SetText(e.prof)
+		row.prof.name = e.prof
+		row.prof.icon:SetTexture(PROF_ICONS[e.prof] or 134400) -- (a question mark when not known)
 		local made = Made(e.r)
-		local label = made > 1 and (e.name .. (" |cffffd100x%s|r"):format(made)) or e.name
-		row.name.text:SetText(e.r.learn and ("|cff40c0ff" .. label .. "|r") or label)
+		-- the product in the colour of its quality (white until the game has loaded it)
+		local quality = C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(e.r.out)
+		local color = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+		local label = color and (color.hex .. e.name .. "|r") or e.name
+		if made > 1 then label = label .. (" |cffffd100x%s|r"):format(made) end
+		row.name.text:SetText(label)
+		-- not learned yet: the whole line faded
+		local fade = e.r.learn and 0.5 or 1
+		for _, part in ipairs({ row.prof, row.name, row.cost, row.sells, row.profit, row.margin, row.supply }) do part:SetAlpha(fade) end
 		row.cost:SetText(Money(e.cost))
 		row.sells:SetText(Money(e.sells))
 		row.profit:SetText(e.profit and ((e.profit > 0 and "|cff20ff20" or "") .. Money(e.profit) .. "|r") or "")
