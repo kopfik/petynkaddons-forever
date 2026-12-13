@@ -296,14 +296,16 @@ profMenu:SetWidth(130)
 profMenu:SetPoint("TOPLEFT", 452, -30)
 profMenu:SetDefaultText("My Professions")
 -- (set up the first time the list is shown: the saved data and AtlasLoot are not there at loading)
+profMenu.gathering = { Herbalism = true, Skinning = true, Fishing = true } -- no recipes: AtlasLoot lists them, with a stray recipe or two
 profMenu.Setup = function() profMenu:SetupMenu(function(_, root)
 	local function Choose(prof)
 		CraftProfitDB.prof = prof
 		RefreshList()
 	end
 	root:CreateRadio("My Professions", function() return CraftProfitDB.prof == nil end, function() Choose(nil) end)
-	-- (gathering professions have no recipes: AtlasLoot lists them, with a stray recipe or two)
-	local names, seen = {}, { Herbalism = true, Skinning = true, Fishing = true }
+	root:CreateRadio("All Professions", function() return CraftProfitDB.prof == "*" end, function() Choose("*") end)
+	local names, seen = {}, {}
+	for prof in pairs(profMenu.gathering) do seen[prof] = true end
 	for prof in pairs(AtlasRecipes() or {}) do if not seen[prof] then seen[prof] = true names[#names + 1] = prof end end
 	for _, r in pairs(me and me.recipes or {}) do if not seen[r.prof] then seen[r.prof] = true names[#names + 1] = r.prof end end
 	table.sort(names)
@@ -559,6 +561,7 @@ local function ItemName(itemID)
 end
 
 local ROW = 20
+local MAX_ROWS = 300
 local rows = {}
 
 -- the icon of each profession (the game's own)
@@ -716,13 +719,17 @@ RefreshList = function()
 	-- not learned yet: the recipes AtlasLoot knows for the professions you have
 	local chosen = CraftProfitDB.prof
 	if chosen then
-		-- one profession: its recipes of this character and all the others AtlasLoot knows
+		-- one profession ("*": all of them): its recipes of this character and all the others AtlasLoot knows
 		local own = all
 		all = {}
-		for _, pair in ipairs(own) do if pair[2].prof == chosen then all[#all + 1] = pair end end
-		local atlas = AtlasRecipes()
-		for _, r in ipairs(atlas and atlas[chosen] or {}) do
-			if not me.recipes[r.id] then all[#all + 1] = { r.id, r } end
+		for _, pair in ipairs(own) do if chosen == "*" or pair[2].prof == chosen then all[#all + 1] = pair end end
+		local atlas = AtlasRecipes() or {}
+		for prof, list in pairs(atlas) do
+			if (chosen == "*" and not profMenu.gathering[prof]) or prof == chosen then
+				for _, r in ipairs(list) do
+					if not me.recipes[r.id] then all[#all + 1] = { r.id, r } end
+				end
+			end
 		end
 	elseif CraftProfitDB.showLearn then
 		local atlas = AtlasRecipes()
@@ -761,7 +768,10 @@ RefreshList = function()
 		return a.name < b.name
 	end)
 
-	for i, e in ipairs(list) do
+	-- at most MAX_ROWS lines: a much longer list is too tall for the game to draw (all of it vanishes)
+	local drawn = math.min(#list, MAX_ROWS)
+	for i = 1, drawn do
+		local e = list[i]
 		local row = rows[i] or MakeRow(i)
 		row.recipe, row.recipeID = e.r, e.id
 		row.prof.name = e.prof
@@ -784,8 +794,8 @@ RefreshList = function()
 		row.supply:SetText(e.supply or "")
 		row:Show()
 	end
-	for i = #list + 1, #rows do rows[i]:Hide() end
-	content:SetHeight(math.max(10, #list * ROW))
+	for i = drawn + 1, #rows do rows[i]:Hide() end
+	content:SetHeight(math.max(10, drawn * ROW))
 	shown = list
 	if scan then return end -- the status line shows the search
 
@@ -794,7 +804,8 @@ RefreshList = function()
 	elseif not (Auctionator and Auctionator.API) then
 		status:SetText("Auction house prices need Auctionator.")
 	else
-		status:SetText(("%d recipes, %d shown. Prices: your Search (an hour), else Auctionator; vendors you opened."):format(count, #list))
+		status:SetText(#list > drawn and ("%d recipes, the first %d of %d shown (search to narrow it). Prices: your Search, else Auctionator."):format(count, drawn, #list)
+			or ("%d recipes, %d shown. Prices: your Search (an hour), else Auctionator; vendors you opened."):format(count, #list))
 	end
 end
 
