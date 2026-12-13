@@ -32,19 +32,20 @@ Needs [Auctionator](https://www.curseforge.com/wow/addons/auctionator) for the a
 
 Then click the **profession icon** (hammer and pick) on the right side of the auction house, under the icon of AllTheThings if you have that addon, or type `/cprofit` anywhere. The list shows the recipes of the character you are logged in on:
 
-- **materials**: one craft, each material at the cheaper of auction house and vendor.
-- **sells for**: the products of one craft (x3: a craft makes 3) at the auction house price, minus its 5 % cut.
-- **profit** (green) and **%** of the materials. Sorted by profit; a click on a column header sorts by it.
-- **on AH**: how many were on the auction house. Many: it may sell slowly.
-- **Only profit**, **Only known prices** and the search field (name or profession) filter the lines.
-- **Not learned** (needs [AtlasLoot](https://www.curseforge.com/wow/addons/atlaslootclassic)): also the recipes of your professions you do not know yet, faded - what would be worth learning. The mouse over one shows the skill it needs (and yours) and the pattern or formula that teaches it, with its price; at the auction house a click searches that pattern.
+- **Prof.**: the profession, as its icon. **Product**: in the colour of its quality.
+- **Material Cost**: one craft, each material at the cheaper of auction house and vendor.
+- **Sale Price**: the products of one craft (x3: a craft makes 3) at the auction house price, minus its 5 % cut.
+- **Profit** (green **+**, red **-** for a loss) and **ROI**, the return on investment: profit in % of the material cost. Sorted by profit; a click on a column header sorts by it.
+- **On AH**: how many were on the auction house. Many: it may sell slowly.
+- **Profitable Only**, **Known Prices Only** and the search field (name or profession) filter the lines.
+- **Include Unlearned** (needs [AtlasLoot](https://www.curseforge.com/wow/addons/atlaslootclassic), Classic or Continued): also the recipes of your professions you do not know yet, faded - what would be worth learning. The mouse over one shows the skill it needs (and yours) and the pattern or formula that teaches it, with its price; at the auction house a click searches that pattern.
 - The mouse over a product shows its materials, their prices and where they come from. A **click** opens the recipe in the profession window (at the auction house it also searches the product), **Shift + click** puts the materials of one craft into an Auctionator shopping list.
 - **Search** (bottom right) gets fresh prices for the products and materials of the lines shown, about a second per item. Filter first to search fewer. These prices are used for an hour, then Auctionator's again.
 
 ## Good to know
 
 - A recipe with a cooldown (Mooncloth) earns its profit only once per cooldown.
-- A profit means nothing if nobody buys it: look at **on AH** and at how the price moves.
+- A profit means nothing if nobody buys it: look at **On AH** and at how the price moves.
 - Prices are those of the last scan or search; buying and selling move them.
 
 ## Requirements

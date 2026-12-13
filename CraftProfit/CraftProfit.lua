@@ -143,11 +143,16 @@ local function AtlasRecipes()
 	local AL = AtlasLoot
 	local P = AL and AL.Data and AL.Data.Profession
 	if not (P and P.IsProfessionSpell and P.GetProfessionData and AL.ItemDB and AL.ItemDB.Get) then return nil end
-	if C_AddOns and C_AddOns.IsAddOnLoaded and not C_AddOns.IsAddOnLoaded("AtlasLootClassic_Crafting") and C_AddOns.LoadAddOn then
-		pcall(C_AddOns.LoadAddOn, "AtlasLootClassic_Crafting") -- it is loaded on demand
+	-- the crafting module of AtlasLoot Classic or of AtlasLoot Continued (the same data), loaded on demand
+	local store
+	for _, module in ipairs({ "AtlasLootClassic_Crafting", "AtlasLootContinued_Crafting" }) do
+		if C_AddOns and C_AddOns.IsAddOnLoaded and not C_AddOns.IsAddOnLoaded(module) and C_AddOns.LoadAddOn then
+			pcall(C_AddOns.LoadAddOn, module)
+		end
+		local ok, got = pcall(AL.ItemDB.Get, AL.ItemDB, module)
+		if ok and type(got) == "table" then store = got break end
 	end
-	local store = AL.ItemDB:Get("AtlasLootClassic_Crafting")
-	if type(store) ~= "table" then return nil end
+	if not store then return nil end
 	local R = AL.Data.Recipe
 	atlasRecipes = {}
 	for _, content in pairs(store) do
@@ -271,15 +276,15 @@ local function Tick(x, label, tip, onClick)
 	return box
 end
 
-local profitBox = Tick(80, "Only profit", "Show only the recipes that earn something.", function(self)
+local profitBox = Tick(80, "Profitable Only", "Show only the recipes that earn something.", function(self)
 	CraftProfitDB.onlyProfit = self:GetChecked() or nil
 	RefreshList()
 end)
-local learnBox = Tick(370, "Not learned", "Also the recipes of your professions you have not learned yet (from AtlasLoot), faded: what would be worth learning. The mouse over one shows the skill it needs and the pattern or formula that teaches it.", function(self)
+local learnBox = Tick(370, "Include Unlearned", "Also the recipes of your professions you have not learned yet (from AtlasLoot), faded: what would be worth learning. The mouse over one shows the skill it needs and the pattern or formula that teaches it.", function(self)
 	CraftProfitDB.showLearn = self:GetChecked() or nil
 	RefreshList()
 end)
-local knownBox = Tick(196, "Only known prices", "Hide the recipes whose product or a material has no price yet.", function(self)
+local knownBox = Tick(196, "Known Prices Only", "Hide the recipes whose product or a material has no price yet.", function(self)
 	CraftProfitDB.onlyKnown = self:GetChecked() or nil
 	RefreshList()
 end)
@@ -485,12 +490,12 @@ local function Header(x, width, key, text, tip, right)
 	h.key, h.right = key, right
 	headers[#headers + 1] = h
 end
-Header(C_PROF, 28, "prof", "Prof", "The profession of the recipe (its icon; the mouse over it shows the name).")
+Header(C_PROF, 28, "prof", "Prof.", "The profession of the recipe (its icon; the mouse over it shows the name).")
 Header(C_NAME, 266, "name", "Product", "What the recipe makes, in the colour of its quality (x3: a craft makes 3). The mouse over it shows the materials and their prices.")
-Header(C_COST, PRICE_W, "cost", "Materials", "The materials of one craft, each at the cheaper of auction house and vendor.", true)
-Header(C_SELLS, PRICE_W, "sells", "Sells For", "The products of one craft at the auction house price, minus its 5 % cut.", true)
-Header(C_PROFIT, PRICE_W, "profit", "Profit", "Sells for - materials.", true)
-Header(C_MARGIN, 56, "margin", "%", "Profit in % of the materials.", true)
+Header(C_COST, PRICE_W, "cost", "Material Cost", "The materials of one craft, each at the cheaper of auction house and vendor.", true)
+Header(C_SELLS, PRICE_W, "sells", "Sale Price", "The products of one craft at the auction house price, minus its 5 % cut.", true)
+Header(C_PROFIT, PRICE_W, "profit", "Profit", "Sale price - material cost. Green with +: you earn, red with -: you lose.", true)
+Header(C_MARGIN, 56, "margin", "ROI", "Return on investment: profit in % of the material cost.", true)
 Header(C_SUPPLY, 84, "supply", "On AH", "How many were on the auction house at Auctionator's last scan. Many: it may sell slowly.", true)
 
 local scroll = CreateFrame("ScrollFrame", "CraftProfitScroll", panel, "UIPanelScrollFrameTemplate")
@@ -731,7 +736,8 @@ RefreshList = function()
 		for _, part in ipairs({ row.prof, row.name, row.cost, row.sells, row.profit, row.margin, row.supply }) do part:SetAlpha(fade) end
 		row.cost:SetText(Money(e.cost))
 		row.sells:SetText(Money(e.sells))
-		row.profit:SetText(e.profit and ((e.profit > 0 and "|cff20ff20" or "") .. Money(e.profit) .. "|r") or "")
+		row.profit:SetText(not e.profit and "" or e.profit > 0 and ("|cff20ff20+|r" .. Money(e.profit))
+			or e.profit < 0 and ("|cffff4040-|r" .. Money(-e.profit)) or "0")
 		row.margin:SetText(e.margin and (e.margin .. " %") or "")
 		row.supply:SetText(e.supply or "")
 		row:Show()
