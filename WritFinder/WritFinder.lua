@@ -976,8 +976,8 @@ search:SetPoint("TOPRIGHT", -40, -32)
 search:SetAutoFocus(false)
 search:HookScript("OnTextChanged", function() RefreshList() end)
 
-local COL_TIER, COL_CONT, COL_NAME, COL_WRIT, COL_ITEM, COL_TOTAL, COL_NET, COL_PER, COL_DAY = 4, 52, 86, 292, 368, 444, 520, 596, 672
-local PRICE_W = 74 -- width of a price column
+local COL_TIER, COL_CONT, COL_NAME, COL_WRIT, COL_ITEM, COL_TOTAL, COL_NET, COL_PER, COL_DAY = 4, 52, 86, 228, 316, 404, 492, 580, 668
+local PRICE_W = 86 -- width of a price column
 
 -- the writ list (the crate list is made further down, the same way)
 local writView = CreateFrame("Frame", nil, panel)
@@ -1030,13 +1030,13 @@ local function UpdateArrows(set)
 end
 Header(writView, headers, COL_TIER, 46, "tier", "Tier", "The writ's tier (J = Journeyman, E = Expert, A = Artisan, C = the crate line), and the reputation it gives. Grey: not seen yet for this writ, only for another writ of its tier.")
 Header(writView, headers, COL_CONT, 36, "cont", "Map", "Where the writ is delivered: Kal = Kalimdor, EK = Eastern Kingdoms (from your own turn-in, otherwise from Questie). Sorted by it, each continent is still in the order of the price.")
-Header(writView, headers, COL_NAME, 200, "name", "Required Item", "The item the writ asks for. Click a name in the list: search the auction house for it, which finds the writ too. Right click: a waypoint on the map where the writ is delivered (needs Questie).")
+Header(writView, headers, COL_NAME, 140, "name", "Required Item", "The item the writ asks for. Click a name in the list: search the auction house for it, which finds the writ too. Right click: a waypoint on the map where the writ is delivered (needs Questie).")
 Header(writView, headers, COL_WRIT, PRICE_W, "writ", "Writ Price", "The cheapest writ on the auction house.", true)
 Header(writView, headers, COL_ITEM, PRICE_W, "item", "Item Price", "The cheapest of the item the writ asks for.", true)
 Header(writView, headers, COL_TOTAL, PRICE_W, "total", "Total Price", "Writ and item together: what you pay for one turn-in on the auction house.", true)
 Header(writView, headers, COL_NET, PRICE_W, "net", "Net / Writ", "Total price - the money of the writ's Coin Pouch (the average of the pouches of its tier you opened). Green with +: the writ earns money.", true)
 Header(writView, headers, COL_PER, PRICE_W, "per", "Net / 100 Rep", "Net / Writ for 100 reputation: net / reputation x 100. The list is sorted by it: a dearer writ that gives more reputation can be cheaper here. Green with +: you earn money.", true)
-Header(writView, headers, COL_DAY, 58, "day", "Cum. Rep", "Cumulative reputation: each writ can be turned in once a day, and this adds up the reputation of the writs from the top of the list down to this line. Writs turned in today are grey with 'done' and do not count. The mouse over a number shows the purchase cost, the Coin Pouch reward, the net gold and how many days that takes to Exalted. (Sorted by it = sorted by Net / 100 Rep.)", true)
+Header(writView, headers, COL_DAY, 60, "day", "Cum. Rep", "Cumulative reputation: each writ can be turned in once a day, and this adds up the reputation of the writs from the top of the list down to this line. Writs turned in today are grey with 'done' and do not count. The mouse over a number shows the purchase cost, the Coin Pouch reward, the net gold and how many days that takes to Exalted. (Sorted by it = sorted by Net / 100 Rep.)", true)
 local scroll = CreateFrame("ScrollFrame", "WritFinderScroll", writView, "UIPanelScrollFrameTemplate")
 scroll:SetPoint("TOPLEFT", 10, -76)
 scroll:SetPoint("BOTTOMRIGHT", -32, 34)
@@ -1148,10 +1148,14 @@ local function MakeRow(i)
 	row:SetSize(730, ROW)
 	row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
 	-- a lighter band behind the line, with a thin gap to the next one
-	row.bg = row:CreateTexture(nil, "BACKGROUND")
-	row.bg:SetPoint("TOPLEFT", 0, -1)
-	row.bg:SetPoint("BOTTOMRIGHT", 0, 1)
-	row.bg:SetColorTexture(1, 1, 1, 0.06)
+	-- (one band per column, with the same thin gap between the columns)
+	local edges = { 0, COL_CONT - 1, COL_NAME - 1, COL_WRIT - 1, COL_ITEM - 1, COL_TOTAL - 1, COL_NET - 1, COL_PER - 1, COL_DAY - 1, 730 }
+	for n = 1, #edges - 1 do
+		local band = row:CreateTexture(nil, "BACKGROUND")
+		band:SetPoint("TOPLEFT", edges[n] + (n > 1 and 1 or 0), -1)
+		band:SetPoint("BOTTOMRIGHT", row, "BOTTOMLEFT", edges[n + 1] - (n < #edges - 1 and 1 or 0), 1)
+		band:SetColorTexture(1, 1, 1, 0.06)
+	end
 
 	row.tier = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	row.tier:SetPoint("LEFT", COL_TIER, 0)
@@ -1165,7 +1169,7 @@ local function MakeRow(i)
 	row.cont:SetJustifyH("LEFT")
 
 	row.name = CreateFrame("Button", nil, row)
-	row.name:SetSize(200, ROW - 2)
+	row.name:SetSize(140, ROW - 2)
 	row.name:SetPoint("LEFT", COL_NAME, 0)
 	row.name.text = row.name:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
 	row.name.text:SetAllPoints()
@@ -1212,7 +1216,7 @@ local function MakeRow(i)
 
 	-- reputation a day when doing all writs from the top down to this line
 	row.day = CreateFrame("Button", nil, row)
-	row.day:SetSize(58, ROW - 2)
+	row.day:SetSize(60, ROW - 2)
 	row.day:SetPoint("LEFT", COL_DAY, 0)
 	row.day.text = row.day:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	row.day.text:SetAllPoints()
