@@ -1143,19 +1143,23 @@ local function PriceCell(row, x, which)
 	return cell
 end
 
-local function MakeRow(i)
-	local row = CreateFrame("Frame", nil, content)
-	row:SetSize(730, ROW)
-	row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
-	-- a lighter band behind the line, with a thin gap to the next one
-	-- (one band per column, with the same thin gap between the columns)
-	local edges = { 0, COL_CONT - 1, COL_NAME - 1, COL_WRIT - 1, COL_ITEM - 1, COL_TOTAL - 1, COL_NET - 1, COL_PER - 1, COL_DAY - 1, 730 }
+-- the lighter bands behind a line: one per column (edges = where the columns start), with a thin
+-- gap between them like between the lines
+local function Bands(row, edges)
 	for n = 1, #edges - 1 do
 		local band = row:CreateTexture(nil, "BACKGROUND")
 		band:SetPoint("TOPLEFT", edges[n] + (n > 1 and 1 or 0), -1)
 		band:SetPoint("BOTTOMRIGHT", row, "BOTTOMLEFT", edges[n + 1] - (n < #edges - 1 and 1 or 0), 1)
 		band:SetColorTexture(1, 1, 1, 0.06)
 	end
+end
+
+local function MakeRow(i)
+	local row = CreateFrame("Frame", nil, content)
+	row:SetSize(730, ROW)
+	row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
+	-- a lighter band behind the line, with a thin gap to the next one
+	Bands(row, { 0, COL_CONT - 1, COL_NAME - 1, COL_WRIT - 1, COL_ITEM - 1, COL_TOTAL - 1, COL_NET - 1, COL_PER - 1, COL_DAY - 1, 730 })
 
 	row.tier = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	row.tier:SetPoint("LEFT", COL_TIER, 0)
@@ -1425,10 +1429,7 @@ local function MakeCrateRow(i)
 	local row = CreateFrame("Frame", nil, crateContent)
 	row:SetSize(730, ROW)
 	row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
-	row.bg = row:CreateTexture(nil, "BACKGROUND")
-	row.bg:SetPoint("TOPLEFT", 0, -1)
-	row.bg:SetPoint("BOTTOMRIGHT", 0, 1)
-	row.bg:SetColorTexture(1, 1, 1, 0.06)
+	Bands(row, { 0, CC_NAME - 1, CC_CRATE - 1, CC_BUNDLE - 1, CC_BPRICE - 1, CC_NET - 1, CC_PER - 1, 730 })
 
 	row.tier = TextCell(row, CC_TIER, 110)
 	row.name = TextCell(row, CC_NAME, 150, false, function(c)
@@ -1722,8 +1723,12 @@ RefreshList = function()
 		local cont = not data.receipt and WritContinent(data.item)
 		row.cont:SetText(cont == "Kal" and "|cffffb040Kal|r" or cont == "EK" and "|cff60c0ffEK|r" or cont or "")
 		local count = NEED_COUNT[data.item]
+		-- the item in the colour of its quality (white until the game has loaded it)
+		local quality = data.itemID and C_Item.GetItemQualityByID and C_Item.GetItemQualityByID(data.itemID)
+		local color = quality and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
+		local itemText = color and (color.hex .. data.item .. "|r") or data.item
 		row.name.text:SetText(data.receipt and ("|cff40c0ff" .. data.item .. "|r")
-			or count and (data.item .. " |cffffd100x" .. count .. "|r") or data.item)
+			or count and (itemText .. " |cffffd100x" .. count .. "|r") or itemText)
 		-- turned in today: the whole line faded (only the green "done" stays bright); it can be
 		-- done again only after the daily reset
 		local fade = done and 0.4 or 1
