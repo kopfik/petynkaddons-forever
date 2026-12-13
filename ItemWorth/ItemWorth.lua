@@ -180,7 +180,7 @@ summary.text:SetJustifyV("TOP")
 local perChar = {} -- filled by RefreshList: { name, items, gold }
 summary:SetScript("OnEnter", function(self)
 	GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-	GameTooltip:AddLine("Your characters (items shown + gold)")
+	GameTooltip:AddLine("Your characters (inventory value shown + cash)")
 	for _, c in ipairs(perChar) do
 		GameTooltip:AddDoubleLine(c.name, Money(c.items) .. "  +  " .. Money(c.gold), 1, 1, 1, 1, 1, 1)
 	end
@@ -201,11 +201,11 @@ local function Tick(x, label, tip, onClick)
 	return box
 end
 
-local matsBox = Tick(60, "Only materials", "Only trade goods (cloth, herbs, ore, leather...) and reagents.", function(self)
+local matsBox = Tick(60, "Materials Only", "Only trade goods (cloth, herbs, ore, leather...) and reagents.", function(self)
 	ItemWorthDB.onlyMats = self:GetChecked() or nil
 	RefreshList()
 end)
-local boundBox = Tick(200, "Soulbound too", "Also the soulbound items. They cannot be sold on the auction house, so they count at the merchant price.", function(self)
+local boundBox = Tick(200, "Include Soulbound", "Also the soulbound items. They cannot be sold on the auction house, so they count at the merchant price.", function(self)
 	ItemWorthDB.showBound = self:GetChecked() or nil
 	RefreshList()
 end)
@@ -214,7 +214,7 @@ end)
 local charMenu = CreateFrame("DropdownButton", nil, page, "WowStyle1DropdownTemplate")
 charMenu:SetWidth(150)
 charMenu:SetPoint("TOPLEFT", 330, -68)
-charMenu:SetDefaultText("All characters")
+charMenu:SetDefaultText("All Characters")
 local menuReady
 
 -- the characters Syndicator knows (not those hidden in it), by name
@@ -239,7 +239,7 @@ local function SetupCharMenu()
 			ItemWorthDB.char = who
 			RefreshList()
 		end
-		root:CreateRadio("All characters", function() return ItemWorthDB.char == nil end, function() Choose(nil) end)
+		root:CreateRadio("All Characters", function() return ItemWorthDB.char == nil end, function() Choose(nil) end)
 		for _, who in ipairs(CharNames()) do
 			root:CreateRadio(who, IsChosen, Choose, who)
 		end
@@ -299,10 +299,10 @@ local function Header(x, width, key, text, tip, right)
 	headers[#headers + 1] = h
 end
 Header(C_NAME, 168, "name", "Item", "The mouse over it: its tooltip, with where it lies (from Syndicator). Click: search for it at the auction house (Auctionator) · Shift + click: put it into the chat.")
-Header(C_COUNT, 40, "count", "Count", "How many all your characters have.", true)
-Header(C_WHERE, 118, "where", "Where", "Who has the most of it, and where (+2: two more places, the tooltip of the item shows them).")
-Header(C_EACH, 86, "each", "Each", "The price of one: Auctionator's auction house price, else (grey) what a merchant pays.", true)
-Header(C_TOTAL, 92, "total", "Total", "Count x each.", true)
+Header(C_COUNT, 40, "count", "Qty", "Quantity: how many all your characters have.", true)
+Header(C_WHERE, 118, "where", "Location", "Who has the most of it, and where (+2: two more places, the tooltip of the item shows them).")
+Header(C_EACH, 86, "each", "Unit Value", "The value of one: Auctionator's auction house price, else (grey) what a merchant pays.", true)
+Header(C_TOTAL, 92, "total", "Total Value", "Quantity x unit value.", true)
 Header(C_SUPPLY, 40, "supply", "On AH", "How many were on the auction house at Auctionator's last scan. Few on it and many of yours: it may sell slowly or for less.", true)
 
 local scroll = CreateFrame("ScrollFrame", "ItemWorthScroll", page, "UIPanelScrollFrameTemplate")
@@ -500,9 +500,9 @@ RefreshList = function()
 		end
 	end
 	table.sort(perChar, function(a, b) return a.items + a.gold > b.items + b.gold end)
-	summary.text:SetText(("Items %s  +  gold %s  =  |cffffffff%s|r\n|cff808080%s|r"):format(
+	summary.text:SetText(("Inventory Value %s  +  Cash %s  =  Total Wealth |cffffffff%s|r\n|cff808080%s|r"):format(
 		Money(itemsTotal), Money(goldTotal), Money(itemsTotal + goldTotal),
-		only and ("only " .. only) or (#chars .. " characters (the mouse here shows each)")))
+		only and ("only " .. only) or (#chars .. " Characters · Hover for Breakdown")))
 
 	if not (Auctionator and Auctionator.API) then
 		status:SetText("Auction house prices need Auctionator; now only merchant prices.")

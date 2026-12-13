@@ -19,9 +19,9 @@ Item Worth is a World of Warcraft addon for the Forever client. It adds up the i
 ## What it does
 
 - Lists the items of all your characters (bags, bank, mail, auctions), the most worth first: how many you have, who has the most of it and where, the price of one, the price of all, and how many were on the auction house at the last scan.
-- At the top the sum: items + gold of all your characters. The mouse over it shows each character.
+- At the top: **Inventory Value** (the items) + **Cash** (gold) = **Total Wealth** of all your characters. The mouse over it shows each character.
 - Prices come from Auctionator (its last scan). An item it has no price for counts at what a merchant pays for it (in grey).
-- Soulbound items are left out (they cannot be sold on the auction house). **Soulbound too** adds them at the merchant price.
+- Soulbound items are left out (they cannot be sold on the auction house). **Include Soulbound** adds them at the merchant price.
 - Equipped items are not counted.
 
 ## Requirements
@@ -43,15 +43,15 @@ Type `/worth` to open the list. Esc or a middle click in the window closes it. W
 
 At the auction house the list is also there: the gold coins icon on the right side of the auction house window (under the icons of Writ Finder and Craft Profit). `/worth` opens it there while the auction house is open.
 
-- **Only materials**: only trade goods (cloth, herbs, ore, leather...) and reagents.
-- **Soulbound too**: also the soulbound items, at the merchant price.
-- **All characters** (a list to choose from): one character: then only what that character has, and the sum of only that character.
+- **Materials Only**: only trade goods (cloth, herbs, ore, leather...) and reagents.
+- **Include Soulbound**: also the soulbound items, at the merchant price.
+- **All Characters** (a list to choose from): one character: then only what that character has, and the sum of only that character.
 - **Search**: only the items whose name has this in it.
 - A click on a column header sorts by it, a second click the other way round.
 - The mouse over an item shows its tooltip, where Syndicator lists who has it and where.
 - Click an item: at the auction house it is searched for (Auctionator). Shift + click puts it into the chat.
 
-The worth is what the items would bring at the auction house price of the last scan. Many of one item may sell slowly or for less: the **on AH** column shows how many others sell.
+The worth is what the items would bring at the auction house price of the last scan. Many of one item may sell slowly or for less: the **On AH** column shows how many others sell.
 
 ## New version notice
 
