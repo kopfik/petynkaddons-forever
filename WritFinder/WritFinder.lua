@@ -714,6 +714,7 @@ questWatch:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
 				WritFinderDB.delivery[item] = place
 			end
 			turnedIn = { item = item, at = GetTime() }
+			WritFinderDB.turnedAt[item] = time() -- to see when the game lets you do it again
 			Learn()
 			-- it also gives a Coin Pouch: which one it is, is seen when it comes into the bags (see COIN POUCH)
 			for _, data in ipairs(WritFinderDB.rows) do
@@ -975,14 +976,15 @@ search:SetPoint("TOPRIGHT", -40, -32)
 search:SetAutoFocus(false)
 search:HookScript("OnTextChanged", function() RefreshList() end)
 
-local COL_TIER, COL_CONT, COL_NAME, COL_WRIT, COL_ITEM, COL_TOTAL, COL_PER, COL_DAY = 4, 124, 162, 306, 396, 486, 576, 668
+local COL_TIER, COL_CONT, COL_NAME, COL_WRIT, COL_ITEM, COL_TOTAL, COL_NET, COL_PER, COL_DAY = 4, 52, 86, 292, 368, 444, 520, 596, 672
+local PRICE_W = 74 -- width of a price column
 
 -- the writ list (the crate list is made further down, the same way)
 local writView = CreateFrame("Frame", nil, panel)
 writView:SetAllPoints()
 
 -- the column headers; a click sorts the list by that column, a second click the other way round
-local headers = { byField = "sortBy", descField = "sortDesc", default = "day" }
+local headers = { byField = "sortBy", descField = "sortDesc", default = "per" }
 local function Header(parent, set, x, width, key, text, tip, right)
 	local h = CreateFrame("Button", nil, parent)
 	h:SetSize(width, 16)
@@ -1026,26 +1028,15 @@ local function UpdateArrows(set)
 	end
 	return sortBy, desc
 end
-Header(writView, headers, COL_TIER, 110, "tier", "tier (rep)", "The writ's tier, and the reputation it gives. Grey: not seen yet for this writ, only for another writ of its tier.")
-Header(writView, headers, COL_CONT, 36, "cont", "map", "Where the writ is delivered: Kal = Kalimdor, EK = Eastern Kingdoms (from your own turn-in, otherwise from Questie). Sorted by it, each continent is still in the order of the price.")
-Header(writView, headers, COL_NAME, 140, "name", "writ for", "The item the writ asks for. Click a name in the list: search the auction house for it, which finds the writ too. Right click: a waypoint on the map where the writ is delivered (needs Questie).")
-Header(writView, headers, COL_WRIT, 88, "writ", "writ", "The cheapest writ on the auction house.", true)
-Header(writView, headers, COL_ITEM, 88, "item", "item", "The cheapest of the item the writ asks for.", true)
-Header(writView, headers, COL_TOTAL, 88, "total", "together", "Writ and item together: what one turn-in costs.", true)
-Header(writView, headers, COL_DAY, 60, "day", "a day", "Each writ can be turned in once a day. This column adds up the writs from the top of the list down to this line: the reputation you get in one day when you do all of them. Writs turned in today are grey with 'done' and do not count. The mouse over a number shows what they cost together and how many days that takes to Exalted.", true)
-Header(writView, headers, COL_PER, 88, "per", "per 100 rep", "What 100 reputation costs with this writ: (together - the money of its Coin Pouch) / reputation x 100. A dearer writ that gives more reputation can be cheaper here.", true)
--- this column does not sort (the day column next to it sorts in the same order): a click switches
--- it between the price of 100 reputation and the price of one turn-in
-do
-	local h = headers[#headers]
-	headers.perHeader = h
-	h:SetScript("OnClick", function()
-		WritFinderDB.perWrit = not WritFinderDB.perWrit or nil
-		RefreshList()
-	end)
-	ButtonTip(h, "per 100 rep / per writ", "per 100 rep: what 100 reputation costs with this writ, (together - the money of its Coin Pouch) / reputation x 100.\nper writ: what one turn-in costs, together - the money of its Coin Pouch.\nGreen with +: you earn money.\n\nClick: switch between the two. (Sort by 'a day', it is the same order.)")
-end
-
+Header(writView, headers, COL_TIER, 46, "tier", "Tier", "The writ's tier (J = Journeyman, E = Expert, A = Artisan, C = the crate line), and the reputation it gives. Grey: not seen yet for this writ, only for another writ of its tier.")
+Header(writView, headers, COL_CONT, 36, "cont", "Map", "Where the writ is delivered: Kal = Kalimdor, EK = Eastern Kingdoms (from your own turn-in, otherwise from Questie). Sorted by it, each continent is still in the order of the price.")
+Header(writView, headers, COL_NAME, 200, "name", "Required Item", "The item the writ asks for. Click a name in the list: search the auction house for it, which finds the writ too. Right click: a waypoint on the map where the writ is delivered (needs Questie).")
+Header(writView, headers, COL_WRIT, PRICE_W, "writ", "Writ Price", "The cheapest writ on the auction house.", true)
+Header(writView, headers, COL_ITEM, PRICE_W, "item", "Item Price", "The cheapest of the item the writ asks for.", true)
+Header(writView, headers, COL_TOTAL, PRICE_W, "total", "Total Price", "Writ and item together: what you pay for one turn-in on the auction house.", true)
+Header(writView, headers, COL_NET, PRICE_W, "net", "Net / Writ", "Total price - the money of the writ's Coin Pouch (the average of the pouches of its tier you opened). Green with +: the writ earns money.", true)
+Header(writView, headers, COL_PER, PRICE_W, "per", "Net / 100 Rep", "Net / Writ for 100 reputation: net / reputation x 100. The list is sorted by it: a dearer writ that gives more reputation can be cheaper here. Green with +: you earn money.", true)
+Header(writView, headers, COL_DAY, 58, "day", "Cum. Rep", "Cumulative reputation: each writ can be turned in once a day, and this adds up the reputation of the writs from the top of the list down to this line. Writs turned in today are grey with 'done' and do not count. The mouse over a number shows the purchase cost, the Coin Pouch reward, the net gold and how many days that takes to Exalted. (Sorted by it = sorted by Net / 100 Rep.)", true)
 local scroll = CreateFrame("ScrollFrame", "WritFinderScroll", writView, "UIPanelScrollFrameTemplate")
 scroll:SetPoint("TOPLEFT", 10, -76)
 scroll:SetPoint("BOTTOMRIGHT", -32, 34)
@@ -1070,7 +1061,7 @@ local rows = {}
 
 local function PriceCell(row, x, which)
 	local cell = CreateFrame("Button", nil, row)
-	cell:SetSize(88, ROW - 2)
+	cell:SetSize(PRICE_W, ROW - 2)
 	cell:SetPoint("LEFT", x, 0)
 	cell.text = cell:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	cell.text:SetAllPoints()
@@ -1111,6 +1102,11 @@ local function PriceCell(row, x, which)
 			end
 		elseif which == "total" then
 			GameTooltip:AddLine(data.item .. ": writ and item together")
+		elseif which == "net" then
+			GameTooltip:AddLine(data.item .. ": total price - Coin Pouch")
+			local pouch, other = PouchMoney(data.tier)
+			GameTooltip:AddLine(pouch and ("Coin Pouch: about %s back%s"):format(Money(pouch), other and " (from other tiers)" or "")
+				or "Coin Pouch: not opened yet, not counted.", 1, 1, 1)
 		else
 			GameTooltip:AddLine(data.item .. ": price of 100 reputation")
 			GameTooltip:AddLine(rep and ("%d reputation per writ"):format(rep) or "Reputation of this tier not known yet.", 1, 1, 1)
@@ -1159,7 +1155,7 @@ local function MakeRow(i)
 
 	row.tier = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	row.tier:SetPoint("LEFT", COL_TIER, 0)
-	row.tier:SetWidth(116)
+	row.tier:SetWidth(46)
 	row.tier:SetJustifyH("LEFT")
 
 	-- the writ's name; the mouse over it shows the writ's tooltip
@@ -1169,7 +1165,7 @@ local function MakeRow(i)
 	row.cont:SetJustifyH("LEFT")
 
 	row.name = CreateFrame("Button", nil, row)
-	row.name:SetSize(140, ROW - 2)
+	row.name:SetSize(200, ROW - 2)
 	row.name:SetPoint("LEFT", COL_NAME, 0)
 	row.name.text = row.name:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
 	row.name.text:SetAllPoints()
@@ -1211,11 +1207,12 @@ local function MakeRow(i)
 	row.item = PriceCell(row, COL_ITEM, "item")
 
 	row.total = PriceCell(row, COL_TOTAL, "total")
+	row.net = PriceCell(row, COL_NET, "net")
 	row.per = PriceCell(row, COL_PER, "per")
 
 	-- reputation a day when doing all writs from the top down to this line
 	row.day = CreateFrame("Button", nil, row)
-	row.day:SetSize(60, ROW - 2)
+	row.day:SetSize(58, ROW - 2)
 	row.day:SetPoint("LEFT", COL_DAY, 0)
 	row.day.text = row.day:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	row.day.text:SetAllPoints()
@@ -1223,6 +1220,17 @@ local function MakeRow(i)
 	row.day:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 	row.day:SetScript("OnEnter", function(self)
 		local c = row.cum
+		-- done: when you turned it in (to see when the game gives it again)
+		local at = not c and row.data and DoneToday(row.data) and WritFinderDB.turnedAt[row.data.item]
+		if at then
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			GameTooltip:AddLine(row.data.item)
+			GameTooltip:AddDoubleLine("Turned in", date("%d.%m. %H:%M", at), 0.8, 0.8, 0.8, 1, 1, 1)
+			local hours = (time() - at) / 3600
+			GameTooltip:AddDoubleLine("That is", ("%d h %02d min ago"):format(math.floor(hours), math.floor(hours % 1 * 60)), 0.8, 0.8, 0.8, 1, 1, 1)
+			GameTooltip:Show()
+			return
+		end
 		if not c then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:AddLine(("The writs from the top down to %s"):format(row.data.item))
@@ -1233,10 +1241,10 @@ local function MakeRow(i)
 			if cost <= 0 then return Cost(cost) end
 			return "|cffff4040-|r" .. Money(cost)
 		end
-		GameTooltip:AddDoubleLine("Upfront cost", Money(c.buy), 0.8, 0.8, 0.8, 1, 1, 1)
-		GameTooltip:AddDoubleLine("Back from Coin Pouches", "|cff20ff20+|r" .. Money(c.buy - c.cost), 0.8, 0.8, 0.8, 1, 1, 1)
-		GameTooltip:AddDoubleLine("Net gold per day", Net(c.cost), 0.8, 0.8, 0.8, 1, 1, 1)
-		GameTooltip:AddLine("(upfront: what the writs and items cost on the auction house; back: the money in the Coin Pouches the writs give; net: back - upfront)", 0.6, 0.6, 0.6, true)
+		GameTooltip:AddDoubleLine("Purchase Cost", Money(c.buy), 0.8, 0.8, 0.8, 1, 1, 1)
+		GameTooltip:AddDoubleLine("Coin Pouch Reward", "|cff20ff20+|r" .. Money(c.buy - c.cost), 0.8, 0.8, 0.8, 1, 1, 1)
+		GameTooltip:AddDoubleLine("Net Gold", Net(c.cost), 0.8, 0.8, 0.8, 1, 1, 1)
+		GameTooltip:AddLine("(purchase: what the writs and items cost on the auction house; reward: the money in the Coin Pouches the writs give; net: reward - purchase, + you earn, - you pay)", 0.6, 0.6, 0.6, true)
 		local st = Standing()
 		if st and st.left then
 			GameTooltip:AddLine(" ")
@@ -1636,8 +1644,6 @@ RefreshList = function()
 		return
 	end
 
-	if WritFinderDB.sortBy == "per" then WritFinderDB.sortBy = "day" end -- the per column does not sort any more
-	headers.perHeader.text:SetText(WritFinderDB.perWrit and "per writ" or "per 100 rep")
 	local sortBy, desc = UpdateArrows(headers)
 	local Key = ({
 		tier = function(d) return d.tier and TIER_ORDER[d.tier] end,
@@ -1646,6 +1652,7 @@ RefreshList = function()
 		writ = function(d) return d.writPrice end,
 		item = function(d) return d.itemPrice end,
 		total = Total,
+		net = function(d) return PerRep(d, true) end,
 		per = PerRep,
 		day = PerRep, -- the day column adds up in the order shown: sorting by it = by the price of reputation
 	})[sortBy] or PerRep
@@ -1705,9 +1712,9 @@ RefreshList = function()
 			row.day.text:SetText("")
 		end
 		local repValue, estimate = RepOf(data)
-		-- "Expert (125)"; the reputation grey when not seen yet for this writ, only for another of its tier
-		row.tier:SetText((data.receipt and "Crate" or data.tier or "?") .. (repValue
-			and (" " .. (estimate and "|cff808080" or "") .. "(" .. repValue .. ")" .. (estimate and "|r" or "")) or ""))
+		-- "E 248"; the reputation grey when not seen yet for this writ, only for another of its tier
+		row.tier:SetText((data.receipt and "C" or data.tier and data.tier:sub(1, 1) or "?") .. (repValue
+			and (" " .. (estimate and "|cff808080" or "") .. repValue .. (estimate and "|r" or "")) or ""))
 		local cont = not data.receipt and WritContinent(data.item)
 		row.cont:SetText(cont == "Kal" and "|cffffb040Kal|r" or cont == "EK" and "|cff60c0ffEK|r" or cont or "")
 		local count = NEED_COUNT[data.item]
@@ -1716,7 +1723,7 @@ RefreshList = function()
 		-- turned in today: the whole line faded (only the green "done" stays bright); it can be
 		-- done again only after the daily reset
 		local fade = done and 0.4 or 1
-		for _, part in ipairs({ row.tier, row.cont, row.name, row.writ, row.item, row.total, row.per }) do part:SetAlpha(fade) end
+		for _, part in ipairs({ row.tier, row.cont, row.name, row.writ, row.item, row.total, row.net, row.per }) do part:SetAlpha(fade) end
 		row.writ.text:SetText(data.receipt and Cost(data.writPrice) or Money(data.writPrice))
 		if data.itemPrice then
 			row.item.text:SetText(Money(data.itemPrice))
@@ -1727,7 +1734,8 @@ RefreshList = function()
 		end
 		row.item.text:SetText(data.receipt and Cost(data.itemPrice) or row.item.text:GetText())
 		row.total.text:SetText(Total(data) and Cost(Total(data)) or "")
-		local per = PerRep(data, WritFinderDB.perWrit)
+		local net, per = PerRep(data, true), PerRep(data)
+		row.net.text:SetText(net and Cost(net) or "")
 		row.per.text:SetText(per and Cost(per) or "")
 		row:Show()
 	end
@@ -1861,6 +1869,7 @@ ah:SetScript("OnEvent", function(self, event, arg1)
 			WritFinderDB.repByItem = WritFinderDB.repByItem or {} -- writ item -> reputation seen at its turn-in
 			WritFinderDB.repByTier = WritFinderDB.repByTier or {} -- tier -> reputation of the last writ of it turned in
 			WritFinderDB.pouch = WritFinderDB.pouch or {} -- tier -> money of the last Coin Pouches opened
+			WritFinderDB.turnedAt = WritFinderDB.turnedAt or {} -- writ item -> time() of your last turn-in
 			WritFinderDB.pouchTier = WritFinderDB.pouchTier or {} -- pouch item ID -> tier of the writs that give it (true: several tiers)
 			-- a writ's own reputation that is clearly not what its tier gives now (seen before a higher
 			-- standing or Legacy talents): old, the tier's newer amount is used instead
