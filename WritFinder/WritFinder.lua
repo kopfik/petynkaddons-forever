@@ -275,10 +275,12 @@ end
 
 -- a cost that can be below nothing (you have the crate and the bundle, and the turn-in gives
 -- money back): then it is money you get, green with "+"
-local function Cost(copper)
+-- signed (the Net columns): what you pay red with "-", nothing white "0"
+local function Cost(copper, signed)
 	if not copper then return "|cff808080-|r" end
 	if copper < 0 then return "|cff20ff20+|r" .. Money(-copper) end
-	if copper == 0 then return "|cff20ff20free|r" end
+	if copper == 0 then return signed and "0" or "|cff20ff20free|r" end
+	if signed then return "|cffff4040-|r" .. Money(copper) end
 	return Money(copper)
 end
 
@@ -1332,13 +1334,13 @@ local CC_TIER, CC_NAME, CC_CRATE, CC_BUNDLE, CC_BPRICE, CC_NET, CC_PER = 4, 118,
 local crateFrozen, crateOrder = false, {} -- after picking a bundle: keep the order of the lines (crate -> position)
 local crateHeaders = { byField = "crateSortBy", descField = "crateSortDesc", default = "per",
 	onSort = function() crateFrozen = false end } -- a click on a header sorts again
-Header(crateView, crateHeaders, CC_TIER, 110, "tier", "tier (Favor)", "The crate's tier, and the Merchant's Favor a filled one gives. Grey: an estimate, not seen at a turn-in yet.")
-Header(crateView, crateHeaders, CC_NAME, 150, "name", "crate", "White crates take raw materials, green ones crafted goods. Click a name: search the auction house for the crate.")
-Header(crateView, crateHeaders, CC_CRATE, 78, "crate", "crate", "The cheapest empty crate on the auction house.", true)
-Header(crateView, crateHeaders, CC_BUNDLE, 120, "bundle", "bundle", "A crate is filled with ONE bundle of its list: this is the cheapest one. The mouse over it shows all of them.")
-Header(crateView, crateHeaders, CC_BPRICE, 78, "bprice", "bundle price", "What the cheapest bundle costs on the auction house.", true)
-Header(crateView, crateHeaders, CC_NET, 78, "net", "net", "Crate + bundle - the money the turn-in gives back (grey part of the tooltip: an estimate).", true)
-Header(crateView, crateHeaders, CC_PER, 78, "per", "per Favor", "What one Merchant's Favor costs with this crate: net / Favor.", true)
+Header(crateView, crateHeaders, CC_TIER, 110, "tier", "Tier (Favor)", "The crate's tier, and the Merchant's Favor a filled one gives. Grey: an estimate, not seen at a turn-in yet.")
+Header(crateView, crateHeaders, CC_NAME, 150, "name", "Crate", "White crates take raw materials, green ones crafted goods. Click a name: search the auction house for the crate.")
+Header(crateView, crateHeaders, CC_CRATE, 78, "crate", "Crate Price", "The cheapest empty crate on the auction house.", true)
+Header(crateView, crateHeaders, CC_BUNDLE, 120, "bundle", "Required Items", "A crate is filled with ONE bundle of its list (the items it asks for): this is the cheapest one. The mouse over it shows all of them.")
+Header(crateView, crateHeaders, CC_BPRICE, 78, "bprice", "Items Price", "What the cheapest bundle of items costs on the auction house.", true)
+Header(crateView, crateHeaders, CC_NET, 78, "net", "Net / Crate", "Crate price + items price - the money the turn-in gives back (grey part of the tooltip: an estimate). Red with -: you pay, green with +: you earn.", true)
+Header(crateView, crateHeaders, CC_PER, 78, "per", "Net / Favor", "What one Merchant's Favor costs with this crate: net / Favor. Red with -: you pay, green with +: you earn.", true)
 
 -- what you have (Syndicator): free (what is worth emptying from your bags), or at its auction
 -- house price (what you could sell it for instead)
@@ -1348,23 +1350,23 @@ mineBox:SetPoint("BOTTOMLEFT", 196, 6)
 mineBox.text = mineBox.text or mineBox.Text or mineBox:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 mineBox.text:ClearAllPoints()
 mineBox.text:SetPoint("LEFT", mineBox, "RIGHT", 1, 0)
-mineBox.text:SetText("Mine free")
+mineBox.text:SetText("Owned as Free")
 mineBox:SetScript("OnClick", function(self)
 	WritFinderDB.ownedAtAH = not self:GetChecked() or nil
 	RefreshList()
 end)
-ButtonTip(mineBox, "Mine free", "On: crates and materials you have (Syndicator: bags, bank and mail of your characters) cost nothing - what is worth filling from your bags. Off: all at the auction house price - what you could sell them for instead.")
+ButtonTip(mineBox, "Treat Owned Items as Free", "On: crates and materials you have (Syndicator: bags, bank and mail of your characters) cost nothing - what is worth filling from your bags. Off: all at the auction house price - what you could sell them for instead.")
 
 -- back to the cheapest bundle in every crate
 local resetPicks = CreateFrame("Button", nil, crateView, "UIPanelButtonTemplate")
-resetPicks:SetSize(84, 20)
+resetPicks:SetSize(110, 20)
 resetPicks:SetPoint("LEFT", mineBox.text, "RIGHT", 8, 0)
-resetPicks:SetText("Reset picks")
+resetPicks:SetText("Reset Selection")
 resetPicks:SetScript("OnClick", function()
 	wipe(WritFinderDB.bundlePick)
 	RefreshList()
 end)
-ButtonTip(resetPicks, "Reset picks", "Every crate uses its cheapest bundle again (forgets the bundles picked with a right click).")
+ButtonTip(resetPicks, "Reset Selection", "Every crate uses its cheapest bundle again (forgets the bundles picked with a right click).")
 
 local crateScroll = CreateFrame("ScrollFrame", "WritFinderCrateScroll", crateView, "UIPanelScrollFrameTemplate")
 crateScroll:SetPoint("TOPLEFT", 10, -76)
@@ -1386,7 +1388,7 @@ local function ShoppingList(terms)
 end
 
 -- crates missing to use all your material of the chosen bundle, and material missing to fill
--- all your crates (counted from what you have, whether Mine free is on or not)
+-- all your crates (counted from what you have, whether Owned as Free is on or not)
 local function MissingCrates(c)
 	local _, i = ChosenBundle(c)
 	local b = i and c.bundles[i]
@@ -1441,7 +1443,7 @@ local function MakeCrateRow(i)
 		GameTooltip:AddLine(CRATE_PREFIX .. c.name)
 		if owned[c.name] then
 			GameTooltip:AddLine(("You have %d (Syndicator: bags, bank and mail of your characters). %s"):format(owned[c.name],
-				WritFinderDB.ownedAtAH and "Counted at its auction house price (Mine free is off)." or "Counted as free: you do not buy it."), 1, 0.82, 0, true)
+				WritFinderDB.ownedAtAH and "Counted at its auction house price (Owned as Free is off)." or "Counted as free: you do not buy it."), 1, 0.82, 0, true)
 		end
 		GameTooltip:AddDoubleLine(("%d on the auction house"):format(cp and cp.qty or 0), cp and cp.price and Money(cp.price) or "", 1, 1, 1, 1, 1, 1)
 		local missing, b = MissingCrates(c)
@@ -1473,7 +1475,7 @@ local function MakeCrateRow(i)
 			local have = ownedMats[b[2]] and ("  |cff20ff20(you have %d)|r"):format(ownedMats[b[2]]) or ""
 			GameTooltip:AddDoubleLine(("%d %s%s"):format(b[1], b[2], have), price, shade, shade, shade, 1, 1, 1)
 		end
-		GameTooltip:AddLine(WritFinderDB.ownedAtAH and "Mine free is off: all at the auction house price."
+		GameTooltip:AddLine(WritFinderDB.ownedAtAH and "Owned as Free is off: all at the auction house price."
 			or "What you have (Syndicator) is not bought: only the rest costs.", 0.6, 0.6, 0.6, true)
 		local missing, b = MissingMaterial(c)
 		if b and missing > 0 then
@@ -1604,14 +1606,14 @@ RefreshCrates = function(filter)
 		local favor, est = CrateFavor(c)
 		row.tier.text:SetText(c.tier .. " " .. (est and "|cff808080" or "") .. "(" .. favor .. ")" .. (est and "|r" or ""))
 		row.name.text:SetText((c.quality == 2 and "|cff1eff00" or "|cffffffff") .. c.name .. "|r")
-		row.crate_.text:SetText((owned[c.name] and not WritFinderDB.ownedAtAH) and ("|cffffd100have %d|r"):format(owned[c.name]) or Money(CratePrice(c)))
+		row.crate_.text:SetText((owned[c.name] and not WritFinderDB.ownedAtAH) and ("|cffffd100%d Owned|r"):format(owned[c.name]) or Money(CratePrice(c)))
 		local bundle, bestI = ChosenBundle(c)
 		local b = bestI and c.bundles[bestI]
 		local picked = WritFinderDB.bundlePick[c.name] and "|cff40c0ff*|r " or "" -- * = picked by hand
 		row.bundle.text:SetText(b and (picked .. ((ownedMats[b[2]] and "|cffffd100" or "") .. "%d %s|r"):format(b[1], b[2])) or "|cff808080-|r")
-		row.bprice.text:SetText(bundle == 0 and "|cff20ff20have all|r" or Money(bundle))
-		row.net.text:SetText(CrateNet(c) and Cost(CrateNet(c)) or "")
-		row.per.text:SetText(PerFavor(c) and Cost(PerFavor(c)) or "")
+		row.bprice.text:SetText(bundle == 0 and "|cff20ff20All Owned|r" or Money(bundle))
+		row.net.text:SetText(CrateNet(c) and Cost(CrateNet(c), true) or "")
+		row.per.text:SetText(PerFavor(c) and Cost(PerFavor(c), true) or "")
 		row:Show()
 	end
 	for i = #list + 1, #crateRows do crateRows[i]:Hide() end
@@ -1642,7 +1644,7 @@ RefreshList = function()
 	end
 	writView:SetShown(not crates)
 	crateView:SetShown(crates)
-	standingText:SetPoint("BOTTOMLEFT", crates and 380 or 200, 12) -- crates: right of Mine free and Reset picks
+	standingText:SetPoint("BOTTOMLEFT", crates and 430 or 200, 12) -- crates: right of Owned as Free and Reset Selection
 	local filter = (search:GetText() or ""):lower():match("^%s*(.-)%s*$")
 	if crates then
 		RefreshCrates(filter)
@@ -1744,8 +1746,8 @@ RefreshList = function()
 		row.item.text:SetText(data.receipt and Cost(data.itemPrice) or row.item.text:GetText())
 		row.total.text:SetText(Total(data) and Cost(Total(data)) or "")
 		local net, per = PerRep(data, true), PerRep(data)
-		row.net.text:SetText(net and Cost(net) or "")
-		row.per.text:SetText(per and Cost(per) or "")
+		row.net.text:SetText(net and Cost(net, true) or "")
+		row.per.text:SetText(per and Cost(per, true) or "")
 		row:Show()
 	end
 	for i = #list + 1, #rows do rows[i]:Hide() end
@@ -2589,7 +2591,7 @@ local function AddCrateLines(tooltip, c)
 		local p = BundlePrice(b)
 		local shade = i == bestI and 1 or 0.7
 		tooltip:AddDoubleLine(("%d %s%s"):format(b[1], b[2], HaveText(ownedMats[b[2]] or 0)),
-			p == 0 and "|cff20ff20have all|r" or p and Money(p) or "", shade, shade, shade, 1, 1, 1)
+			p == 0 and "|cff20ff20All Owned|r" or p and Money(p) or "", shade, shade, shade, 1, 1, 1)
 	end
 	local favor = CrateFavor(c)
 	tooltip:AddDoubleLine(("%d Merchant's Favor"):format(favor), PerFavor(c) and (Cost(PerFavor(c)) .. " / Favor") or "", 1, 1, 1, 1, 1, 1)

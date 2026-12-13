@@ -43,9 +43,9 @@ Open the auction house and click the **writ icon** on its right side, under the 
 
 **Crates**
 
-- A Waylaid Crate is filled with **one** bundle of its list. **bundle** is the cheapest one; **right click** picks another one (marked \*), **Reset picks** goes back to the cheapest.
-- **net**: crate + bundle - the money the turn-in gives back. **per Favor**: net / Merchant's Favor. Green **+**: you get money (you have the crate and the bundle).
-- **Mine free** (with Syndicator): crates and materials you have cost nothing. Off: all at the auction house price, to see whether selling them would be better.
+- A Waylaid Crate is filled with **one** bundle of its list. **Required Items** is the cheapest bundle, **Items Price** its price; **right click** picks another one (marked \*), **Reset Selection** goes back to the cheapest.
+- **Net / Crate**: crate price + items price - the money the turn-in gives back. **Net / Favor**: net / Merchant's Favor. Red **-**: you pay. Green **+**: you get money (you have the crate and the bundle).
+- **Owned as Free** (with Syndicator): crates and materials you have cost nothing. Off: all at the auction house price, to see whether selling them would be better.
 - **Shift + click** a crate: buy the crates missing to use all your material of its bundle. **Shift + click** a bundle: buy the material missing to fill all your crates of that kind. A click on **per Favor**: a shopping list of all crates and bundles from the top down to that line.
 
 ![The crates by the price of one Merchant's Favor, with the tooltip of a crate](../docs/WritFinder/crates.png)
