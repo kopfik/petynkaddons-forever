@@ -39,6 +39,7 @@ Then click the **profession icon** (hammer and pick) on the right side of the au
 - **On AH**: how many were on the auction house. Many: it may sell slowly.
 - **Profitable Only**, **Known Prices Only** and the search field (name or profession) filter the lines.
 - **Include Unlearned** (needs [AtlasLoot](https://www.curseforge.com/wow/addons/atlaslootclassic), Classic or Continued): also the recipes of your professions you do not know yet, faded - what would be worth learning. The mouse over one shows the skill it needs (and yours) and the pattern or formula that teaches it, with its price; at the auction house a click searches that pattern.
+- **My Professions** (a list to choose from): one profession instead - all its recipes AtlasLoot knows, also of a profession this character does not have (no need to log in on the one who has it). The ones you have not learned are faded.
 - The mouse over a product shows its materials, their prices and where they come from. A **click** opens the recipe in the profession window (at the auction house it also searches the product), **Shift + click** puts the materials of one craft into an Auctionator shopping list.
 - **Search** (bottom right) gets fresh prices for the products and materials of the lines shown, about a second per item. Filter first to search fewer. These prices are used for an hour, then Auctionator's again.
 

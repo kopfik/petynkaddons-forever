@@ -280,7 +280,7 @@ local profitBox = Tick(80, "Profitable Only", "Show only the recipes that earn s
 	CraftProfitDB.onlyProfit = self:GetChecked() or nil
 	RefreshList()
 end)
-local learnBox = Tick(370, "Include Unlearned", "Also the recipes of your professions you have not learned yet (from AtlasLoot), faded: what would be worth learning. The mouse over one shows the skill it needs and the pattern or formula that teaches it.", function(self)
+local learnBox = Tick(322, "Include Unlearned", "Also the recipes of your professions you have not learned yet (from AtlasLoot), faded: what would be worth learning. The mouse over one shows the skill it needs and the pattern or formula that teaches it.", function(self)
 	CraftProfitDB.showLearn = self:GetChecked() or nil
 	RefreshList()
 end)
@@ -289,9 +289,40 @@ local knownBox = Tick(196, "Known Prices Only", "Hide the recipes whose product 
 	RefreshList()
 end)
 
+-- your own professions (the default), or any one profession: all its recipes from AtlasLoot, also
+-- of a profession this character does not have (without logging in on the one who has it)
+local profMenu = CreateFrame("DropdownButton", nil, panel, "WowStyle1DropdownTemplate")
+profMenu:SetWidth(130)
+profMenu:SetPoint("TOPLEFT", 452, -30)
+profMenu:SetDefaultText("My Professions")
+-- (set up the first time the list is shown: the saved data and AtlasLoot are not there at loading)
+profMenu.Setup = function() profMenu:SetupMenu(function(_, root)
+	local function Choose(prof)
+		CraftProfitDB.prof = prof
+		RefreshList()
+	end
+	root:CreateRadio("My Professions", function() return CraftProfitDB.prof == nil end, function() Choose(nil) end)
+	-- (gathering professions have no recipes: AtlasLoot lists them, with a stray recipe or two)
+	local names, seen = {}, { Herbalism = true, Skinning = true, Fishing = true }
+	for prof in pairs(AtlasRecipes() or {}) do if not seen[prof] then seen[prof] = true names[#names + 1] = prof end end
+	for _, r in pairs(me and me.recipes or {}) do if not seen[r.prof] then seen[r.prof] = true names[#names + 1] = r.prof end end
+	table.sort(names)
+	for _, prof in ipairs(names) do
+		root:CreateRadio(prof, function(p) return CraftProfitDB.prof == p end, Choose, prof)
+	end
+end) end
+-- (hooked: the dropdown uses its own OnEnter for the highlight)
+profMenu:HookScript("OnEnter", function(self)
+	GameTooltip:SetOwner(self, "ANCHOR_TOP")
+	GameTooltip:AddLine("Profession")
+	GameTooltip:AddLine("My Professions: the recipes of this character. Or one profession: all its recipes AtlasLoot knows (the ones you have not learned faded), also of a profession you do not have.", 1, 1, 1, true)
+	GameTooltip:Show()
+end)
+profMenu:HookScript("OnLeave", function() GameTooltip:Hide() end)
+
 -- text filter: the product's name or the profession
 local search = CreateFrame("EditBox", "CraftProfitSearch", panel, "SearchBoxTemplate")
-search:SetSize(180, 20)
+search:SetSize(120, 20)
 search:SetPoint("TOPRIGHT", -40, -30)
 search:SetAutoFocus(false)
 search:HookScript("OnTextChanged", function() RefreshList() end)
@@ -659,6 +690,7 @@ end
 
 RefreshList = function()
 	if not panel:IsVisible() or not me then return end
+	if not profMenu.ready then profMenu.ready = true profMenu.Setup() end
 	profitBox:SetChecked(CraftProfitDB.onlyProfit and true or false)
 	learnBox:SetChecked(CraftProfitDB.showLearn and true or false)
 	knownBox:SetChecked(CraftProfitDB.onlyKnown and true or false)
@@ -682,7 +714,17 @@ RefreshList = function()
 	local all = {}
 	for id, r in pairs(me.recipes) do all[#all + 1] = { id, r } end
 	-- not learned yet: the recipes AtlasLoot knows for the professions you have
-	if CraftProfitDB.showLearn then
+	local chosen = CraftProfitDB.prof
+	if chosen then
+		-- one profession: its recipes of this character and all the others AtlasLoot knows
+		local own = all
+		all = {}
+		for _, pair in ipairs(own) do if pair[2].prof == chosen then all[#all + 1] = pair end end
+		local atlas = AtlasRecipes()
+		for _, r in ipairs(atlas and atlas[chosen] or {}) do
+			if not me.recipes[r.id] then all[#all + 1] = { r.id, r } end
+		end
+	elseif CraftProfitDB.showLearn then
 		local atlas = AtlasRecipes()
 		local mine = {}
 		for _, r in pairs(me.recipes) do mine[r.prof] = true end
@@ -747,7 +789,7 @@ RefreshList = function()
 	shown = list
 	if scan then return end -- the status line shows the search
 
-	if count == 0 then
+	if count == 0 and not CraftProfitDB.prof then
 		status:SetText("Open your profession windows once: their recipes are read then.")
 	elseif not (Auctionator and Auctionator.API) then
 		status:SetText("Auction house prices need Auctionator.")
