@@ -31,6 +31,7 @@ Open the auction house and click the **writ icon** on its right side, under the 
 **Writs**
 
 - **tier (rep)**: Journeyman (175), Expert (225), Artisan (300). Grey: the reputation of the tier; white: seen when you turned that writ in (with your Legacy reputation bonus).
+- **map**: where the writ is delivered, **Kal** (Kalimdor) or **EK** (Eastern Kingdoms), from your own turn-in or from Questie. Sorted by it, each continent stays in the order of the price: handy when you go to one continent first.
 - **writ**, **item**, **together**: the cheapest writ, the cheapest item it asks for (Crafted Solid Shot: 200 of them), both together.
 - **per 100 rep**: (together - the money of the writ's Coin Pouch) / reputation x 100. The list is sorted by it. Green with "+": you earn money. A click on the header switches it to **per writ**: what one turn-in costs after the Coin Pouch. The pouch money is the average of the last pouches you opened, for each tier.
 - **a day**: each writ can be turned in once a day. This adds up the reputation from the top of the list down to that line. The mouse over it shows the upfront cost (what you pay at the auction house), the money back from the Coin Pouches, the net gold per day (after the Coin Pouches; + you earn, - you pay) and how many days that takes to the next standing and to Exalted. A click puts all those writs and items into an Auctionator shopping list.
@@ -51,7 +52,7 @@ Open the auction house and click the **writ icon** on its right side, under the 
 
 ![The bundles of a crate, and how many of each material you have](../docs/WritFinder/crates-bundles.png)
 
-Click a column header to sort by it, again for the other way round (not "per 100 rep": it is in the same order as "a day"). The ticks and the search field filter the lines.
+Click a column header to sort by it, again for the other way round (not "per 100 rep": it is in the same order as "a day"). Lines with the same value (e.g. the same continent) stay in the order of the price of reputation. The ticks and the search field filter the lines.
 
 **Tooltips**: a writ shows the item it asks for, its price, the reputation and where it is delivered (where you delivered it last time, otherwise from [Questie](https://www.curseforge.com/wow/addons/questie)'s database); **right click** a writ in the list for a waypoint on the map to that place; an item a writ or a crate wants says which one; a crate shows its bundles and what its Favor costs.
 

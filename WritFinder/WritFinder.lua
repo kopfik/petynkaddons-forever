@@ -330,7 +330,7 @@ end
 -- next time (the auction house lets addons search only now and then).
 ---------------------------------------------------------------------------
 local scan -- the running search: { queue = {...}, pos, writs = {name -> row}, waiting, sentAt }
-local RefreshList, SetStatus, RefreshCrates, crateView, SetWaypoint -- defined further down
+local RefreshList, SetStatus, RefreshCrates, crateView, SetWaypoint, WritContinent -- defined further down
 
 local function ahOpen()
 	return AuctionHouseFrame and AuctionHouseFrame:IsShown()
@@ -422,6 +422,14 @@ local function Collect(results, tries)
 			local id = s.id
 			local function counts(r) return r.itemKey.itemID == id end
 			if s.kind == "mat" then TakeMat(s, results, counts) else TakeItem(s, results, counts) end
+			-- no price in the answer: often only not loaded yet (the answer to a big batch comes
+			-- in part): searched once more at the end, only then it counts as "not on AH"
+			local found = (s.kind == "mat" and WritFinderDB.mats[s.text].price) or (s.row and s.row.itemPrice)
+			if not found and not s.again then
+				s.again = true
+				if s.row then s.row.checked = false end
+				scan.queue[#scan.queue + 1] = s
+			end
 		end
 		RefreshList()
 		scan.pos = scan.pos + #batch
@@ -967,7 +975,7 @@ search:SetPoint("TOPRIGHT", -40, -32)
 search:SetAutoFocus(false)
 search:HookScript("OnTextChanged", function() RefreshList() end)
 
-local COL_TIER, COL_NAME, COL_WRIT, COL_ITEM, COL_TOTAL, COL_PER, COL_DAY = 4, 124, 306, 396, 486, 576, 668
+local COL_TIER, COL_CONT, COL_NAME, COL_WRIT, COL_ITEM, COL_TOTAL, COL_PER, COL_DAY = 4, 124, 162, 306, 396, 486, 576, 668
 
 -- the writ list (the crate list is made further down, the same way)
 local writView = CreateFrame("Frame", nil, panel)
@@ -1019,7 +1027,8 @@ local function UpdateArrows(set)
 	return sortBy, desc
 end
 Header(writView, headers, COL_TIER, 110, "tier", "tier (rep)", "The writ's tier, and the reputation it gives. Grey: not seen yet for this writ, only for another writ of its tier.")
-Header(writView, headers, COL_NAME, 190, "name", "writ for", "The item the writ asks for. Click a name in the list: search the auction house for it, which finds the writ too. Right click: a waypoint on the map where the writ is delivered (needs Questie).")
+Header(writView, headers, COL_CONT, 36, "cont", "map", "Where the writ is delivered: Kal = Kalimdor, EK = Eastern Kingdoms (from your own turn-in, otherwise from Questie). Sorted by it, each continent is still in the order of the price.")
+Header(writView, headers, COL_NAME, 140, "name", "writ for", "The item the writ asks for. Click a name in the list: search the auction house for it, which finds the writ too. Right click: a waypoint on the map where the writ is delivered (needs Questie).")
 Header(writView, headers, COL_WRIT, 88, "writ", "writ", "The cheapest writ on the auction house.", true)
 Header(writView, headers, COL_ITEM, 88, "item", "item", "The cheapest of the item the writ asks for.", true)
 Header(writView, headers, COL_TOTAL, 88, "total", "together", "Writ and item together: what one turn-in costs.", true)
@@ -1154,8 +1163,13 @@ local function MakeRow(i)
 	row.tier:SetJustifyH("LEFT")
 
 	-- the writ's name; the mouse over it shows the writ's tooltip
+	row.cont = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	row.cont:SetPoint("LEFT", COL_CONT, 0)
+	row.cont:SetWidth(36)
+	row.cont:SetJustifyH("LEFT")
+
 	row.name = CreateFrame("Button", nil, row)
-	row.name:SetSize(178, ROW - 2)
+	row.name:SetSize(140, ROW - 2)
 	row.name:SetPoint("LEFT", COL_NAME, 0)
 	row.name.text = row.name:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
 	row.name.text:SetAllPoints()
@@ -1628,6 +1642,7 @@ RefreshList = function()
 	local Key = ({
 		tier = function(d) return d.tier and TIER_ORDER[d.tier] end,
 		name = function(d) return d.item end,
+		cont = function(d) return not d.receipt and WritContinent(d.item) or nil end,
 		writ = function(d) return d.writPrice end,
 		item = function(d) return d.itemPrice end,
 		total = Total,
@@ -1660,7 +1675,8 @@ RefreshList = function()
 		elseif (ka == nil) ~= (kb == nil) then
 			return ka ~= nil
 		end
-		local ta, tb = Total(a), Total(b)
+		-- the same value (e.g. the same continent): the cheaper reputation first
+		local ta, tb = PerRep(a), PerRep(b)
 		if ta and tb and ta ~= tb then return ta < tb end
 		if (ta == nil) ~= (tb == nil) then return ta ~= nil end
 		return a.item < b.item
@@ -1692,13 +1708,15 @@ RefreshList = function()
 		-- "Expert (125)"; the reputation grey when not seen yet for this writ, only for another of its tier
 		row.tier:SetText((data.receipt and "Crate" or data.tier or "?") .. (repValue
 			and (" " .. (estimate and "|cff808080" or "") .. "(" .. repValue .. ")" .. (estimate and "|r" or "")) or ""))
+		local cont = not data.receipt and WritContinent(data.item)
+		row.cont:SetText(cont == "Kal" and "|cffffb040Kal|r" or cont == "EK" and "|cff60c0ffEK|r" or cont or "")
 		local count = NEED_COUNT[data.item]
 		row.name.text:SetText(data.receipt and ("|cff40c0ff" .. data.item .. "|r")
 			or count and (data.item .. " |cffffd100x" .. count .. "|r") or data.item)
 		-- turned in today: the whole line faded (only the green "done" stays bright); it can be
 		-- done again only after the daily reset
 		local fade = done and 0.4 or 1
-		for _, part in ipairs({ row.tier, row.name, row.writ, row.item, row.total, row.per }) do part:SetAlpha(fade) end
+		for _, part in ipairs({ row.tier, row.cont, row.name, row.writ, row.item, row.total, row.per }) do part:SetAlpha(fade) end
 		row.writ.text:SetText(data.receipt and Cost(data.writPrice) or Money(data.writPrice))
 		if data.itemPrice then
 			row.item.text:SetText(Money(data.itemPrice))
@@ -2001,6 +2019,21 @@ local function ContinentName(mapID)
 		info = C_Map.GetMapInfo(info.parentMapID)
 	end
 	return info and info.name or "?"
+end
+
+-- the continent a writ is delivered on, short: "Kal", "EK" (nil when the place is not known)
+do
+	local SHORT = { Kalimdor = "Kal", ["Eastern Kingdoms"] = "EK" }
+	local cache = {}
+	WritContinent = function(writItem)
+		if cache[writItem] then return cache[writItem] end
+		local _, mapID = RouteSpot(writItem)
+		if not mapID then return nil end
+		local name = ContinentName(mapID)
+		if name == "?" then return nil end
+		cache[writItem] = SHORT[name] or name:sub(1, 3)
+		return cache[writItem]
+	end
 end
 
 local function Dist(a, b)
