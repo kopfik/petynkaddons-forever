@@ -547,10 +547,12 @@ local function ShoppingList(terms)
 end
 
 local nameWait -- items asked from the game: the list is drawn again a moment after they come
+local nameAsked = {} -- how many times an item was asked: some never come (not in the game), not asked forever
 local function ItemName(itemID)
 	local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(itemID)
 	if name then return name end
-	if C_Item and C_Item.RequestLoadItemDataByID then
+	nameAsked[itemID] = (nameAsked[itemID] or 0) + 1
+	if nameAsked[itemID] <= 3 and C_Item and C_Item.RequestLoadItemDataByID then
 		C_Item.RequestLoadItemDataByID(itemID)
 		if not nameWait then
 			nameWait = true
