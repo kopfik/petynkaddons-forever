@@ -298,12 +298,12 @@ local function Header(x, width, key, text, tip, right)
 	h.key, h.right = key, right
 	headers[#headers + 1] = h
 end
-Header(C_NAME, 168, "name", "item", "The mouse over it: its tooltip, with where it lies (from Syndicator). Click: search for it at the auction house (Auctionator) · Shift + click: put it into the chat.")
-Header(C_COUNT, 40, "count", "count", "How many all your characters have.", true)
-Header(C_WHERE, 118, "where", "where", "Who has the most of it, and where (+2: two more places, the tooltip of the item shows them).")
-Header(C_EACH, 86, "each", "each", "The price of one: Auctionator's auction house price, else (grey) what a merchant pays.", true)
-Header(C_TOTAL, 92, "total", "total", "Count x each.", true)
-Header(C_SUPPLY, 40, "supply", "on AH", "How many were on the auction house at Auctionator's last scan. Few on it and many of yours: it may sell slowly or for less.", true)
+Header(C_NAME, 168, "name", "Item", "The mouse over it: its tooltip, with where it lies (from Syndicator). Click: search for it at the auction house (Auctionator) · Shift + click: put it into the chat.")
+Header(C_COUNT, 40, "count", "Count", "How many all your characters have.", true)
+Header(C_WHERE, 118, "where", "Where", "Who has the most of it, and where (+2: two more places, the tooltip of the item shows them).")
+Header(C_EACH, 86, "each", "Each", "The price of one: Auctionator's auction house price, else (grey) what a merchant pays.", true)
+Header(C_TOTAL, 92, "total", "Total", "Count x each.", true)
+Header(C_SUPPLY, 40, "supply", "On AH", "How many were on the auction house at Auctionator's last scan. Few on it and many of yours: it may sell slowly or for less.", true)
 
 local scroll = CreateFrame("ScrollFrame", "ItemWorthScroll", page, "UIPanelScrollFrameTemplate")
 scroll:SetPoint("TOPLEFT", 10, INSET_TOP - 22)
@@ -330,10 +330,23 @@ local function MakeRow(i)
 	row:SetHeight(ROW)
 	row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
 	row:SetPoint("RIGHT", content, "RIGHT")
-	row.bg = row:CreateTexture(nil, "BACKGROUND")
-	row.bg:SetPoint("TOPLEFT", 0, -1)
-	row.bg:SetPoint("BOTTOMRIGHT", 0, 1)
-	row.bg:SetColorTexture(1, 1, 1, 0.06)
+	-- the lighter bands behind the line: one per column, with a thin gap between them like between
+	-- the lines (the gaps keep their distance from the right edge, like the columns)
+	local gaps = { C_COUNT - 2, C_WHERE - 2, C_EACH - 2, C_TOTAL - 2, C_SUPPLY - 2 }
+	for n = 0, #gaps do
+		local band = row:CreateTexture(nil, "BACKGROUND")
+		if n == 0 then
+			band:SetPoint("TOPLEFT", 0, -1)
+		else
+			band:SetPoint("TOPLEFT", row, "TOPRIGHT", -(LAYOUT - gaps[n]) + 1, -1)
+		end
+		if n == #gaps then
+			band:SetPoint("BOTTOMRIGHT", 0, 1)
+		else
+			band:SetPoint("BOTTOMRIGHT", row, "BOTTOMRIGHT", -(LAYOUT - gaps[n + 1]) - 1, 1)
+		end
+		band:SetColorTexture(1, 1, 1, 0.06)
+	end
 
 	row.name = CreateFrame("Button", nil, row)
 	row.name:SetHeight(ROW - 2)
