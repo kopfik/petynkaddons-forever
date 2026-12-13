@@ -550,9 +550,11 @@ NextQuery = function()
 	-- not all of the answer came in time: take what is there (only the same names count, so
 	-- results of an earlier search do no harm) and go on with the next one
 	-- (this: a search stopped and started again meanwhile is another one, not ours to finish)
-	local pos, this = scan.pos, scan
+	-- (sent: a search sent again after a refusal is not this one either)
+	scan.sent = (scan.sent or 0) + 1
+	local pos, this, sent = scan.pos, scan, scan.sent
 	C_Timer.After(QUERY_TIMEOUT, function()
-		if scan == this and scan.waiting and scan.pos == pos then
+		if scan == this and scan.waiting and scan.pos == pos and scan.sent == sent then
 			scan.waiting = false
 			Collect(C_AuctionHouse.GetBrowseResults(), 0)
 		end
@@ -1868,11 +1870,19 @@ ah:SetScript("OnEvent", function(self, event, arg1)
 		if scan then Finish("Stopped: the auction house was closed. The list shows what was found.") end
 	elseif scan and scan.waiting then
 		if event == "AUCTION_HOUSE_BROWSE_FAILURE" then
+			-- the auction house refused the search (it is busy, e.g. right after a full scan):
+			-- the same search again a little later, a few times; then it is skipped, and its items
+			-- stay "not searched" (not "not on AH": nobody knows)
 			scan.waiting = false
 			local skipped = scan.batch or { scan.queue[scan.pos] }
 			scan.batch = nil
-			for _, step in ipairs(skipped) do
-				if step.row then step.row.checked = true end
+			scan.fails = (scan.pos == scan.failPos) and (scan.fails or 0) + 1 or 1
+			scan.failPos = scan.pos
+			if scan.fails <= 4 then
+				SetStatus(("The auction house is busy, trying again (%d)..."):format(scan.fails))
+				local this = scan
+				C_Timer.After(2 * scan.fails, function() if scan == this then NextQuery() end end)
+				return
 			end
 			scan.pos = scan.pos + #skipped
 			C_Timer.After(0.5, NextQuery)
