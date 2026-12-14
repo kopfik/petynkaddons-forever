@@ -235,6 +235,20 @@ local function EquipSlot(a, actions)
 	return pair[1]
 end
 
+-- an item whose "Use:" text puts something on a weapon (oils, imbue scrolls...)
+-- ("Imbue a staff with magic...", "While applied to target weapon...")
+local function WeaponItem(id)
+	local info = id and C_TooltipInfo and C_TooltipInfo.GetItemByID and C_TooltipInfo.GetItemByID(id)
+	for _, line in ipairs(info and info.lines or {}) do
+		local t = type(line.leftText) == "string" and not (issecretvalue and issecretvalue(line.leftText)) and line.leftText:lower()
+		if t and (t:find("imbue", 1, true) or (t:find("weapon", 1, true) and (t:find("appl", 1, true)
+			or t:find("coat", 1, true) or t:find("enchant", 1, true)))) then
+			return true
+		end
+	end
+	return false
+end
+
 -- the macro text a click runs; spells always go on yourself, gear (trinkets...) is put on
 local function ActionMacro(a, check, actions)
 	if not a then return nil end
@@ -247,8 +261,12 @@ local function ActionMacro(a, check, actions)
 		return "/equip item:" .. a.id
 	end
 	local text = "/use " .. (a.id and ("item:" .. a.id) or name)
-	if check.weapon then -- oil/stone: put it on the main hand (16) or the off hand (17)
-		text = text .. "\n/use " .. (check.weapon == "off" and 17 or 16)
+	-- oil/stone: put it on the main hand (16) or the off hand (17). An item added by hand: on the
+	-- main hand when its "Use:" text puts something on a weapon (oils, imbue scrolls...)
+	local weapon = check.weapon
+	if not weapon and WeaponItem(a.id) then weapon = "main" end
+	if weapon then
+		text = text .. "\n/use " .. (weapon == "off" and 17 or 16)
 	end
 	return text
 end
@@ -921,6 +939,18 @@ Rebuild = function()
 		b.key = checkKeys[i]
 		local entry = checkEntries[i]
 		local slots = SlotsFor(mine, entry)
+		-- an empty line with an item for the weapon in a slot (an imbue scroll...) watches the
+		-- temporary enchant on the main hand, like the oil line
+		if check.empty then
+			for _, name in ipairs(SLOTS) do
+				local a = slots[name]
+				if a and a.kind == "item" and WeaponItem(a.id) then
+					check = { name = ActionName(a) or check.name, always = check.always, buffs = {}, weapon = "main" }
+					checks[i], b.check = check, check
+					break
+				end
+			end
+		end
 		b.entry = entry
 		b.actions = slots
 		b.always = IsAlways(mine, entry)

@@ -126,6 +126,7 @@ What happens on a click depends on what is in the slot:
 - **A spell** is always cast **on yourself**, even when you have something else targeted.
 - **An item** is used, like a right click on it in your bags.
 - **A weapon oil, stone or poison** on an oil line is used and put on the right weapon right away (main hand, or off hand on the Off-hand Oil line).
+- **An item you added yourself** whose "Use:" text puts something on a weapon (an oil, an imbue scroll...) is put on the main hand right away too, so the cursor does not wait for you to click the weapon. On an empty line such an item also makes the line watch the temporary enchant on the main hand, like the oil line.
 - **Gear** (trinket, ring...) is put on, not used.
 
 Clicks with **Alt** or **Ctrl** held do nothing, because Alt + drag moves the bar and Ctrl + mouse wheel sizes it. A **middle click** (pressing the mouse wheel) on a button opens the settings window.
