@@ -19,6 +19,7 @@ local ADDONS = {
 	{ "KillCounter", "Kill Counter", "How many of chosen mobs (or players) you have killed, like the quest tracker.", "/kc", "KILLCOUNTER" },
 	{ "MailBank", "Mail Bank", "All items from your mailbox in one window, like one big bag. Opens at the mailbox." },
 	{ "RestedTracker", "Rested Tracker", "Rested experience of all your characters and in how many days it is full, like the quest tracker.", "/rested", "RESTEDTRACKER" },
+	{ "TownFPS", "Town FPS", "A lower frame rate limit while resting (towns full of players, inns), the normal one elsewhere.", fps = true },
 	{ "WritFinder", "Writ Finder", "The cheapest Craftsman's Writs and Waylaid Crates on the auction house. Also an icon on the side of the auction house.", "/writs", "WRITFINDER" },
 }
 
@@ -55,13 +56,64 @@ local function MakeRows(parent, above, gap, right)
 			row.button:Hide()
 		end
 
+		-- Town FPS: its settings right on the row (on / off, the limit in the world and in town).
+		-- The numbers typed are kept in the boxes and saved with Save (or Enter).
+		local rightEdge = row.button
+		if a.fps then
+			local function Fill()
+				if not TownFPS then return end
+				local world, town = TownFPS.Get() -- (not "TownFPS and TownFPS.Get()": that keeps only the first number)
+				if world then row.world:SetText(tostring(world)) end
+				if town then row.town:SetText(tostring(town)) end
+			end
+			local function Save()
+				if TownFPS then TownFPS.Set(tonumber(row.world:GetText()), tonumber(row.town:GetText())) end
+				row.world:ClearFocus()
+				row.town:ClearFocus()
+				Fill()
+			end
+			row.save = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+			row.save:SetSize(60, 22)
+			row.save:SetPoint("RIGHT", row, "RIGHT", 0, 0)
+			row.save:SetText("Save")
+			row.save:SetScript("OnClick", Save)
+			local function Box(label, anchor)
+				local box = CreateFrame("EditBox", nil, row, "InputBoxTemplate")
+				box:SetSize(36, 20)
+				box:SetPoint("RIGHT", anchor, "LEFT", -14, 0)
+				box:SetAutoFocus(false)
+				box:SetNumeric(true)
+				box:SetMaxLetters(3)
+				local text = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+				text:SetPoint("RIGHT", box, "LEFT", -8, 0)
+				text:SetText(label)
+				box.label = text
+				box:SetScript("OnEnterPressed", Save)
+				box:HookScript("OnEscapePressed", function(self) self:ClearFocus() end)
+				return box
+			end
+			row.town = Box("Town", row.save)
+			row.world = Box("World", row.town.label)
+			row.on = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
+			row.on:SetSize(24, 24)
+			row.on:SetPoint("RIGHT", row.world.label, "LEFT", -30, 0)
+			row.on.label = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+			row.on.label:SetPoint("LEFT", row.on, "RIGHT", 0, 0)
+			row.on.label:SetText("On")
+			row.on:SetScript("OnClick", function(self)
+				if TownFPS then TownFPS.Set(nil, nil, self:GetChecked() and true or false) end
+			end)
+			row.fill = Fill
+			rightEdge = row.on
+		end
+
 		row.name = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
 		row.name:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -2)
 		row.ver = row:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 		row.ver:SetPoint("BOTTOMLEFT", row.name, "BOTTOMRIGHT", 6, 0)
 		row.notes = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 		row.notes:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -4)
-		row.notes:SetPoint("RIGHT", row.button, "LEFT", -12, 0)
+		row.notes:SetPoint("RIGHT", rightEdge, "LEFT", -12, 0)
 		row.notes:SetJustifyH("LEFT")
 		row.notes:SetWordWrap(true)
 		row.notes:SetText(a[3])
@@ -88,6 +140,17 @@ local function Refresh()
 		end
 		row.notes:SetTextColor((on and HIGHLIGHT_FONT_COLOR or GRAY_FONT_COLOR):GetRGB())
 		row.button:SetEnabled(on and SlashCmdList[a[5] or ""] ~= nil)
+		if a.fps then
+			local api = on and TownFPS
+			local outside, town, enabled = nil, nil, false
+			if api then outside, town, enabled = api.Get() end
+			row.on:SetChecked(enabled and true or false)
+			row.on:SetEnabled(api and true or false)
+			row.save:SetEnabled(api and true or false)
+			row.world:SetEnabled(api and true or false)
+			row.town:SetEnabled(api and true or false)
+			if not (row.world:HasFocus() or row.town:HasFocus()) then row.fill() end
+		end
 	end
 end
 

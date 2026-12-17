@@ -29,6 +29,7 @@ In both, each addon of the pack has one row:
 - **its name and version**: grey with "not enabled" when the addon is switched off on the character screen, or "not installed" when its folder is not in `AddOns`.
 - **what it does**, in one line.
 - **Open** (with its chat command): opens the addon's window, the same as typing the command. Addons without a window of their own (Disenchant Tooltip, Fire Blast 2 Ice Lance, and Mail Bank, which opens at the mailbox) have no button.
+- **Town FPS** has its settings right on its row instead: **On** (off = the world limit everywhere, for a while), **World** and **Town** (the frame rate limits: type the numbers and press **Save** or Enter).
 
 Some addons of the pack put their window into the petynkaddons window as a tab (under the window, as in the character window). Their command and their **Open** button then open that tab. These are Buff Checker, Cooldown Tracker, Custom Counter, Item Worth, Kill Counter and Rested Tracker. Without petynkaddons each of them opens a window of its own, as before.
 
