@@ -2,7 +2,7 @@
 
 **Finds the cheapest way to Durotar Supply and Logistics reputation: Craftsman's Writs and Waylaid Crates on the auction house, with the price of 100 reputation.**
 
-Writ Finder is a World of Warcraft addon for the Forever client. A Craftsman's Writ asks for one crafted item and gives reputation, once a day per writ. Writs and items are both on the auction house, at different prices. Writ Finder searches them all and lists them by what 100 reputation costs, the cheapest first. A second list does the same for Waylaid Crates and the Merchant's Favor they give.
+Writ Finder is a World of Warcraft addon for the Forever client. A Craftsman's Writ asks for one crafted item and gives reputation, only once per character for each writ (since the hotfix of 8 December 2026; before, it was once a day). Writs and items are both on the auction house, at different prices. Writ Finder searches them all and lists them by what 100 reputation costs, the cheapest first. A second list does the same for Waylaid Crates and the Merchant's Favor they give.
 
 ![Writ Finder: the writs by the price of 100 reputation, with the tooltip of a writ](../docs/WritFinder/writs.png)
 
@@ -34,9 +34,9 @@ Open the auction house and click the **writ icon** on its right side, under the 
 - **Map**: where the writ is delivered, **Kal** (Kalimdor) or **EK** (Eastern Kingdoms), from your own turn-in or from Questie. Sorted by it, each continent stays in the order of the price: handy when you go to one continent first.
 - **Required Item**: the item the writ asks for. **Writ Price**, **Item Price**, **Total Price**: the cheapest writ, the cheapest item it asks for (Crafted Solid Shot: 200 of them), both together.
 - **Net / Writ**: total price - the money of the writ's Coin Pouch (the average of the last pouches of its tier you opened). **Net / 100 Rep**: the same for 100 reputation, net / reputation x 100. The list is sorted by it. Green with "+": you earn money.
-- **Cum. Rep** (cumulative reputation): each writ can be turned in once a day. This adds up the reputation from the top of the list down to that line. The mouse over it shows the purchase cost (what you pay at the auction house), the Coin Pouch reward, the net gold (+ you earn, - you pay) and how many days that takes to the next standing and to Exalted. A click puts all those writs and items into an Auctionator shopping list.
-- Writs turned in today are faded, with a green **done**, at the end.
-- **Waylaid Crate + Receipt** (blue line): an empty crate with a Forged Delivery Receipt (15 Merchant's Favor) gives 50 reputation without a daily limit. Writs above it are cheaper reputation.
+- **Cum. Rep** (cumulative reputation): each writ can be turned in only once per character. This adds up the reputation from the top of the list down to that line. The mouse over it shows the purchase cost (what you pay at the auction house), the Coin Pouch reward, the net gold (+ you earn, - you pay) and whether that reaches the next standing and Exalted (or how much is short). A click puts all those writs and items into an Auctionator shopping list.
+- Writs you have already turned in are not in the list (the line with your standing says how many). In the route, writs you carry but have already done are under **Already done**.
+- **Waylaid Crate + Receipt** (blue line): an empty crate with a Forged Delivery Receipt (15 Merchant's Favor) gives 50 reputation without a limit, as often as you want. Writs above it are cheaper reputation.
 - The mouse over a price shows the prices of the last 10 searches.
 
 ![The prices of the last searches](../docs/WritFinder/writs-history.png)

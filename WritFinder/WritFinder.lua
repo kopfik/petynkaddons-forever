@@ -23,8 +23,8 @@ local ITEM_NAME = {
 }
 local function ItemName(writItem) return ITEM_NAME[writItem] or writItem end
 
--- the quest of each writ (wowhead, 2026-12-05): a writ can be turned in once a day, and the game
--- tells whether its quest was done today
+-- the quest of each writ (wowhead, 2026-12-05). Since the hotfix of 2026-12-08 a writ can be turned
+-- in only ONCE per character (no daily reset any more); the game tells whether its quest is done
 local WRIT_QUEST = {
 	["Advanced Target Dummy"] = 94281, ["Arcanite Skeleton Key"] = 94332, ["Azure Silk Hood"] = 94249,
 	["Barbaric Gloves"] = 94245, ["Big Bronze Bomb"] = 94236, ["Big Bronze Knife"] = 94227,
@@ -80,7 +80,7 @@ local WRIT_QUEST = {
 	["Wizardweave Turban"] = 94352,
 }
 
-local function DoneToday(data)
+local function Done(data)
 	local questID = WRIT_QUEST[data.item]
 	return questID and C_QuestLog and C_QuestLog.IsQuestFlaggedCompleted
 		and C_QuestLog.IsQuestFlaggedCompleted(questID) or false
@@ -89,7 +89,7 @@ end
 ---------------------------------------------------------------------------
 -- WAYLAID CRATES (wowhead, 2026-12-05): an empty crate is filled with ONE bundle of its list and
 -- turned in for Merchant's Favor and some money. 15 Favor buy a Forged Delivery Receipt: an empty
--- crate with a receipt gives 50 reputation, without a daily limit.
+-- crate with a receipt gives 50 reputation, without a limit (a writ only once).
 ---------------------------------------------------------------------------
 local CRATE_PREFIX = "Waylaid Crate: "
 local CRATE_SEARCH = "Waylaid Crate"
@@ -256,7 +256,7 @@ local function CheapestCrate()
 	return best, bestCrate
 end
 
--- the line "crate + receipt" in the writ list: reputation without a daily limit
+-- the line "crate + receipt" in the writ list: reputation without a limit
 local function ReceiptLine()
 	local crate, crateC = CheapestCrate()
 	local favor, favorC = BestFavor()
@@ -716,13 +716,12 @@ questWatch:SetScript("OnEvent", function(self, event, arg1, arg2, arg3)
 				WritFinderDB.delivery[item] = place
 			end
 			turnedIn = { item = item, at = GetTime() }
-			WritFinderDB.turnedAt[item] = time() -- to see when the game lets you do it again
 			Learn()
 			-- it also gives a Coin Pouch: which one it is, is seen when it comes into the bags (see COIN POUCH)
 			for _, data in ipairs(WritFinderDB.rows) do
 				if data.item == item and data.tier then writTurnedIn = { tier = data.tier, at = GetTime() } break end
 			end
-			C_Timer.After(1, RefreshList) -- the writ is now done today
+			C_Timer.After(1, RefreshList) -- the writ is now done (for good)
 		end
 	elseif type(arg1) == "string" and not Secret(arg1) then
 		-- a writ gives reputation with two factions (the same amount): the bigger one counts
@@ -852,10 +851,6 @@ local function Standing()
 	end
 end
 
-local function Days(left, perDay)
-	if not left or not perDay or perDay <= 0 then return nil end
-	return math.ceil(left / perDay)
-end
 
 ---------------------------------------------------------------------------
 -- THE LIST: a panel shown in the Writs tab of the auction house, or in its own window (/writs)
@@ -1038,7 +1033,7 @@ Header(writView, headers, COL_ITEM, PRICE_W, "item", "Item Price", "The cheapest
 Header(writView, headers, COL_TOTAL, PRICE_W, "total", "Total Price", "Writ and item together: what you pay for one turn-in on the auction house.", true)
 Header(writView, headers, COL_NET, PRICE_W, "net", "Net / Writ", "Total price - the money of the writ's Coin Pouch (the average of the pouches of its tier you opened). Green with +: the writ earns money.", true)
 Header(writView, headers, COL_PER, PRICE_W, "per", "Net / 100 Rep", "Net / Writ for 100 reputation: net / reputation x 100. The list is sorted by it: a dearer writ that gives more reputation can be cheaper here. Green with +: you earn money.", true)
-Header(writView, headers, COL_DAY, 60, "day", "Cum. Rep", "Cumulative reputation: each writ can be turned in once a day, and this adds up the reputation of the writs from the top of the list down to this line. Writs turned in today are grey with 'done' and do not count. The mouse over a number shows the purchase cost, the Coin Pouch reward, the net gold and how many days that takes to Exalted. (Sorted by it = sorted by Net / 100 Rep.)", true)
+Header(writView, headers, COL_DAY, 60, "day", "Cum. Rep", "Cumulative reputation: each writ can be turned in only once per character, and this adds up the reputation of the writs from the top of the list down to this line. Writs you have already turned in are not in the list. The mouse over a number shows the purchase cost, the Coin Pouch reward, the net gold and whether that reaches Exalted. Click: all these writs and their items as a shopping list in Auctionator. (Sorted by it = sorted by Net / 100 Rep.)", true)
 local scroll = CreateFrame("ScrollFrame", "WritFinderScroll", writView, "UIPanelScrollFrameTemplate")
 scroll:SetPoint("TOPLEFT", 10, -76)
 scroll:SetPoint("BOTTOMRIGHT", -32, 34)
@@ -1187,7 +1182,7 @@ local function MakeRow(i)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		if data.receipt then
 			GameTooltip:AddLine("Waylaid Crate + Forged Delivery Receipt")
-			GameTooltip:AddLine(("An empty crate with a receipt (%d Merchant's Favor) gives %d reputation, as often as you want: no daily limit."):format(RECEIPT_FAVOR, RECEIPT_REP), 1, 1, 1, true)
+			GameTooltip:AddLine(("An empty crate with a receipt (%d Merchant's Favor) gives %d reputation, as often as you want: no limit, unlike a writ (once per character)."):format(RECEIPT_FAVOR, RECEIPT_REP), 1, 1, 1, true)
 			GameTooltip:AddLine(" ")
 			GameTooltip:AddDoubleLine("Cheapest empty crate", data.crate.name, 0.8, 0.8, 0.8, 1, 1, 1)
 			GameTooltip:AddDoubleLine("Cheapest Favor from", data.favorCrate.name, 0.8, 0.8, 0.8, 1, 1, 1)
@@ -1220,7 +1215,7 @@ local function MakeRow(i)
 	row.net = PriceCell(row, COL_NET, "net")
 	row.per = PriceCell(row, COL_PER, "per")
 
-	-- reputation a day when doing all writs from the top down to this line
+	-- reputation and money when doing all writs from the top down to this line (each one only once)
 	row.day = CreateFrame("Button", nil, row)
 	row.day:SetSize(60, ROW - 2)
 	row.day:SetPoint("LEFT", COL_DAY, 0)
@@ -1230,22 +1225,11 @@ local function MakeRow(i)
 	row.day:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
 	row.day:SetScript("OnEnter", function(self)
 		local c = row.cum
-		-- done: when you turned it in (to see when the game gives it again)
-		local at = not c and row.data and DoneToday(row.data) and WritFinderDB.turnedAt[row.data.item]
-		if at then
-			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip:AddLine(row.data.item)
-			GameTooltip:AddDoubleLine("Turned in", date("%d.%m. %H:%M", at), 0.8, 0.8, 0.8, 1, 1, 1)
-			local hours = (time() - at) / 3600
-			GameTooltip:AddDoubleLine("That is", ("%d h %02d min ago"):format(math.floor(hours), math.floor(hours % 1 * 60)), 0.8, 0.8, 0.8, 1, 1, 1)
-			GameTooltip:Show()
-			return
-		end
 		if not c then return end
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
 		GameTooltip:AddLine(("The writs from the top down to %s"):format(row.data.item))
-		GameTooltip:AddDoubleLine("Writs a day", c.n, 0.8, 0.8, 0.8, 1, 1, 1)
-		GameTooltip:AddDoubleLine("Reputation a day", c.rep, 0.8, 0.8, 0.8, 1, 1, 1)
+		GameTooltip:AddDoubleLine("Writs", c.n, 0.8, 0.8, 0.8, 1, 1, 1)
+		GameTooltip:AddDoubleLine("Reputation", c.rep, 0.8, 0.8, 0.8, 1, 1, 1)
 		-- net gold: what you are left with after the Coin Pouches, + green you earn, - red you pay
 		local function Net(cost)
 			if cost <= 0 then return Cost(cost) end
@@ -1259,12 +1243,13 @@ local function MakeRow(i)
 		if st and st.left then
 			GameTooltip:AddLine(" ")
 			GameTooltip:AddLine(("%s: %s"):format(st.name, st.label))
-			if st.nextLeft and st.nextLeft > 0 and st.nextLabel ~= "" and st.nextLeft ~= st.left then
-				GameTooltip:AddDoubleLine(("To %s: %d rep"):format(st.nextLabel, st.nextLeft),
-					("%d day%s, %s"):format(Days(st.nextLeft, c.rep), Days(st.nextLeft, c.rep) == 1 and "" or "s", Net(Days(st.nextLeft, c.rep) * c.cost)), 0.8, 0.8, 0.8, 1, 1, 1)
+			-- each writ only once: these writs either reach the next level / Exalted, or leave some to go
+			local function Reach(left, label)
+				local text = c.rep >= left and "|cff20ff20reached|r" or ("|cffff8040%d rep short|r"):format(left - c.rep)
+				GameTooltip:AddDoubleLine(("To %s: %d rep"):format(label, left), text, 0.8, 0.8, 0.8, 1, 1, 1)
 			end
-			GameTooltip:AddDoubleLine(("To Exalted: %d rep"):format(st.left),
-				("%d day%s, %s"):format(Days(st.left, c.rep), Days(st.left, c.rep) == 1 and "" or "s", Net(Days(st.left, c.rep) * c.cost)), 0.8, 0.8, 0.8, 1, 1, 1)
+			if st.nextLeft and st.nextLeft > 0 and st.nextLabel ~= "" and st.nextLeft ~= st.left then Reach(st.nextLeft, st.nextLabel) end
+			Reach(st.left, "Exalted")
 			GameTooltip:AddLine("(at the prices of now; writs you have not seen give the reputation of their tier)", 0.6, 0.6, 0.6, true)
 		elseif st then
 			GameTooltip:AddLine(" ")
@@ -1661,16 +1646,20 @@ RefreshList = function()
 		total = Total,
 		net = function(d) return PerRep(d, true) end,
 		per = PerRep,
-		day = PerRep, -- the day column adds up in the order shown: sorting by it = by the price of reputation
+		day = PerRep, -- the Cum. Rep column adds up in the order shown: sorting by it = by the price of reputation
 	})[sortBy] or PerRep
 
 	local list = {}
-	-- reputation without a daily limit: an empty crate with a receipt bought for Merchant's Favor
+	-- reputation without a limit: an empty crate with a receipt bought for Merchant's Favor
 	local receipt = ReceiptLine()
 	if receipt and (filter == "" or receipt.item:lower():find(filter, 1, true)) then list[1] = receipt end
+	-- writs already turned in are left out: each one can be done only once
+	local doneCount = 0
 	for _, data in ipairs(WritFinderDB.rows) do
 		if not data.tier then data.tier = TierOf(data.writID) end -- was not loaded at the search
-		if not (data.tier and WritFinderDB.hideTier[data.tier])
+		local done = Done(data)
+		if done then doneCount = doneCount + 1 end
+		if not done and not (data.tier and WritFinderDB.hideTier[data.tier])
 			and (filter == "" or data.item:lower():find(filter, 1, true)
 				or (data.tier and data.tier:lower():find(filter, 1, true))) then
 			list[#list + 1] = data
@@ -1678,11 +1667,7 @@ RefreshList = function()
 	end
 	-- by the chosen column; lines without that value (no price, item not on the auction house)
 	-- at the end; the same value: the cheaper turn-in first
-	-- writs turned in today go to the end: they cannot be done again until the daily reset
-	local done = {}
-	for _, data in ipairs(list) do done[data] = DoneToday(data) end
 	table.sort(list, function(a, b)
-		if done[a] ~= done[b] then return done[b] end
 		local ka, kb = Key(a), Key(b)
 		if ka ~= nil and kb ~= nil and ka ~= kb then
 			if desc then return ka > kb else return ka < kb end
@@ -1700,15 +1685,11 @@ RefreshList = function()
 	for i, data in ipairs(list) do
 		local row = rows[i] or MakeRow(i)
 		row.data = data
-		-- adding up, from the top: only writs with a price and a known reputation, not turned in today
+		-- adding up, from the top: only writs with a price and a known reputation
 		local total, repValue = Total(data), RepOf(data)
-		local done = DoneToday(data)
 		if data.receipt then
-			row.cum = nil -- no daily limit: not added up
+			row.cum = nil -- no limit: not added up
 			row.day.text:SetText("|cff808080no limit|r")
-		elseif done then
-			row.cum = nil
-			row.day.text:SetText("|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t |cff20ff20done|r")
 		elseif total and repValue then
 			cumRep, cumCost, cumN = cumRep + repValue, cumCost + PerRep(data, true), cumN + 1 -- after the Coin Pouch
 			cumBuy = cumBuy + total -- what you pay at the auction house first, before any pouch is opened
@@ -1731,10 +1712,6 @@ RefreshList = function()
 		local itemText = color and (color.hex .. data.item .. "|r") or data.item
 		row.name.text:SetText(data.receipt and ("|cff40c0ff" .. data.item .. "|r")
 			or count and (itemText .. " |cffffd100x" .. count .. "|r") or itemText)
-		-- turned in today: the whole line faded (only the green "done" stays bright); it can be
-		-- done again only after the daily reset
-		local fade = done and 0.4 or 1
-		for _, part in ipairs({ row.tier, row.cont, row.name, row.writ, row.item, row.total, row.net, row.per }) do part:SetAlpha(fade) end
 		row.writ.text:SetText(data.receipt and Cost(data.writPrice) or Money(data.writPrice))
 		if data.itemPrice then
 			row.item.text:SetText(Money(data.itemPrice))
@@ -1755,8 +1732,8 @@ RefreshList = function()
 
 	local st = Standing()
 	if st then
-		standingText:SetText(st.left and ("%s: %s, %d to Exalted"):format(st.name, st.label, st.left)
-			or ("%s: %s"):format(st.name, st.label))
+		standingText:SetText((st.left and ("%s: %s, %d to Exalted"):format(st.name, st.label, st.left)
+			or ("%s: %s"):format(st.name, st.label)) .. (doneCount > 0 and (" · %d writs done"):format(doneCount) or ""))
 	else
 		standingText:SetText("")
 	end
@@ -1880,7 +1857,7 @@ ah:SetScript("OnEvent", function(self, event, arg1)
 			WritFinderDB.repByItem = WritFinderDB.repByItem or {} -- writ item -> reputation seen at its turn-in
 			WritFinderDB.repByTier = WritFinderDB.repByTier or {} -- tier -> reputation of the last writ of it turned in
 			WritFinderDB.pouch = WritFinderDB.pouch or {} -- tier -> money of the last Coin Pouches opened
-			WritFinderDB.turnedAt = WritFinderDB.turnedAt or {} -- writ item -> time() of your last turn-in
+			WritFinderDB.turnedAt = nil -- (turn-in times: kept while writs were daily, not needed any more)
 			WritFinderDB.pouchTier = WritFinderDB.pouchTier or {} -- pouch item ID -> tier of the writs that give it (true: several tiers)
 			-- a writ's own reputation that is clearly not what its tier gives now (seen before a higher
 			-- standing or Legacy talents): old, the tier's newer amount is used instead
@@ -2184,14 +2161,14 @@ end
 local function MakeRoute()
 	TomTomClear()
 	route = {}
-	local byCont, unknown, doneToday = {}, {}, {}
+	local byCont, unknown, done = {}, {}, {}
 	for item in pairs(CarriedWrits()) do
 		local questID = WRIT_QUEST[item]
 		local place, mapID, x, y = RouteSpot(item)
 		local s = { item = item, questID = questID, npc = place and place.npc or "?", zone = place and place.zone or "?",
 			mapID = mapID, x = x, y = y }
 		if questID and C_QuestLog.IsQuestFlaggedCompleted(questID) then
-			doneToday[#doneToday + 1] = s
+			done[#done + 1] = s
 		elseif mapID then
 			s.cont, s.wx, s.wy = WorldPos(mapID, x, y)
 			if s.cont then
@@ -2234,9 +2211,9 @@ local function MakeRoute()
 		route[#route + 1] = { header = "Place not known (needs Questie)" }
 		for _, s in ipairs(unknown) do route[#route + 1] = s end
 	end
-	if #doneToday > 0 then
-		route[#route + 1] = { header = "Done today (deliver tomorrow)" }
-		for _, s in ipairs(doneToday) do s.done = true route[#route + 1] = s end
+	if #done > 0 then
+		route[#route + 1] = { header = "Already done (cannot be turned in again)" }
+		for _, s in ipairs(done) do s.done = true route[#route + 1] = s end
 	end
 	WaypointTo(NextStep())
 	if useTomTom then TomTomRoute() end
@@ -2572,8 +2549,8 @@ local function AddWritLines(tooltip, writItem)
 	if rep then
 		tooltip:AddDoubleLine(("%d reputation"):format(rep), PerRep(data) and (Money(PerRep(data)) .. " / 100 rep") or "", 1, 1, 1, 1, 1, 1)
 	end
-	if DoneToday(data) then
-		tooltip:AddLine("|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t Turned in today", 0.2, 1, 0.2)
+	if Done(data) then
+		tooltip:AddLine("|TInterface\\RaidFrame\\ReadyCheck-Ready:14:14|t Already turned in (only once per character)", 0.2, 1, 0.2)
 	end
 	local d = DeliveryPlace(writItem)
 	if d then
