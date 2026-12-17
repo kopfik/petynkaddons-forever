@@ -17,6 +17,7 @@ Each addon is its own folder and works on its own: install all of them, or only 
 | [Mail Bank](MailBank/README.md) | All items from your mailbox in one window, like one big bag. |
 | [petynkaddons](PetynkAddons/README.md) | All the addons of the pack in one window (`/paf`) and in Options > AddOns: what each one does, whether it is on, and a button that opens it. |
 | [Rested Tracker](RestedTracker/README.md) | How much rested experience each of your characters has, and in how many days it is full (also with the Legacy talent), like the quest tracker. |
+| [Town FPS](TownFPS/README.md) | A lower frame rate limit in towns full of players (while resting), the normal one elsewhere. |
 | [Writ Finder](WritFinder/README.md) | The cheapest Durotar Supply and Logistics reputation: Craftsman's Writs and Waylaid Crates on the auction house, with the price of 100 reputation. |
 
 Click an addon's name for its full description, screenshot and how to use it.
@@ -32,7 +33,7 @@ Click an addon's name for its full description, screenshot and how to use it.
 ## Install
 
 1. Download this repository (on the web page: **Code / Download ZIP**, then unpack it).
-2. Copy the addon folders you want (`BuffChecker`, `CooldownTracker`, `CraftProfit`, `CustomCounter`, `DisenchantTooltip`, `FireBlast2IceLance`, `ItemWorth`, `KillCounter`, `MailBank`, `PetynkAddons`, `RestedTracker`, `WritFinder`) into `World of Warcraft/_forever_/Interface/AddOns/`. The `docs` folder is not needed.
+2. Copy the addon folders you want (`BuffChecker`, `CooldownTracker`, `CraftProfit`, `CustomCounter`, `DisenchantTooltip`, `FireBlast2IceLance`, `ItemWorth`, `KillCounter`, `MailBank`, `PetynkAddons`, `RestedTracker`, `TownFPS`, `WritFinder`) into `World of Warcraft/_forever_/Interface/AddOns/`. The `docs` folder is not needed.
 3. Start the game. A new addon folder is not found by `/reload`, the game has to be started again (or log out to the character select screen and back in).
 4. On the character screen, under **AddOns**, check that the addons are enabled.
 

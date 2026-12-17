@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: Town FPS
+## Notes: A lower frame rate limit while resting (towns, inns, a sleeping bag), the normal one elsewhere. /fpscap
+## Version: 0.1
+## SavedVariables: TownFPSDB
+## OptionalDeps: PetynkAddons
+
+TownFPS.lua
