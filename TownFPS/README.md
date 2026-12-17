@@ -4,6 +4,8 @@
 
 Town FPS is a small World of Warcraft addon for the Forever client. Towns like Orgrimmar, Thunder Bluff or Undercity, full of players, are where the graphics card works hardest, and the game is no better there at 120 frames per second than at 80. Town FPS sets the game's frame rate limit lower while you are resting, and back to the normal one when you leave.
 
+![Town FPS: its settings on its row of the petynkaddons window](../docs/TownFPS/screenshot.png)
+
 ---
 
 **Project status:** Early version (0.1).
