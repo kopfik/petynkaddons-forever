@@ -1228,6 +1228,75 @@ local function SpecLabel(group)
 	return SPEC_NAME[group]
 end
 
+-- DRAG A LINE (see row.grip): where it would go now = the line under the mouse of the same part,
+-- before it (upper half) or after it (lower half)
+local function DropTarget()
+	local d = content.drag
+	if not d then return end
+	local _, y = GetCursorPosition()
+	for _, r in ipairs(rows) do
+		if r:IsShown() and r ~= d.row and r.ticked == d.row.ticked then
+			local top, bottom = r:GetTop(), r:GetBottom()
+			local cy = y / r:GetEffectiveScale()
+			if top and bottom and cy <= top + 1 and cy >= bottom - 1 then
+				return r, cy < (top + bottom) / 2
+			end
+		end
+	end
+end
+
+content.marker = content:CreateTexture(nil, "OVERLAY")
+content.marker:SetColorTexture(1, 0.82, 0, 1)
+content.marker:SetHeight(2)
+content.marker:Hide()
+
+content.DragUpdate = function()
+	local d = content.drag
+	if not d then return end
+	-- scroll when the mouse is near the top or the bottom of the list
+	local _, y = GetCursorPosition()
+	y = y / scroll:GetEffectiveScale()
+	local top, bottom = scroll:GetTop(), scroll:GetBottom()
+	if top and bottom then
+		local step = (y > top - 16 and -6) or (y < bottom + 16 and 6) or 0
+		if step ~= 0 then
+			scroll:SetVerticalScroll(math.max(0, math.min(scroll:GetVerticalScrollRange(), scroll:GetVerticalScroll() + step)))
+		end
+	end
+	local target, after = DropTarget()
+	content.marker:ClearAllPoints()
+	if target then
+		content.marker:SetPoint("LEFT", target, after and "BOTTOMLEFT" or "TOPLEFT", 0, 0)
+		content.marker:SetPoint("RIGHT", target, after and "BOTTOMRIGHT" or "TOPRIGHT", 0, 0)
+		content.marker:Show()
+	else
+		content.marker:Hide()
+	end
+end
+
+content.DragDrop = function()
+	local d = content.drag
+	if not d then return end
+	local target, after = DropTarget()
+	content.drag = nil
+	content:SetScript("OnUpdate", nil)
+	content.marker:Hide()
+	d.row:SetAlpha(1)
+	local char = selected and BuffCheckerDB.chars[selected]
+	if not (char and target and target.entry and d.row.entry) then return end
+	-- take the line out of the list and put it in again before / after the target
+	local l, from, to = char.list
+	for n, e in ipairs(l) do
+		if e == d.row.entry then from = n elseif e == target.entry then to = n end
+	end
+	if not (from and to) then return end
+	table.remove(l, from)
+	if to > from then to = to - 1 end -- (one line less above it now)
+	table.insert(l, after and to + 1 or to, d.row.entry)
+	Rebuild()
+	RefreshList()
+end
+
 RefreshList = function()
 	local char, spec = Chosen()
 	local list = char and char.list or {}
@@ -1407,6 +1476,27 @@ RefreshList = function()
 			row.text:SetPoint("RIGHT", row.slot.L, "LEFT", -6, 0)
 			row.text:SetJustifyH("LEFT")
 			row.text:SetWordWrap(false)
+
+			-- drag the name up or down to move the line (within its part: ticked / unticked).
+			-- A gold line shows where it goes; near the top or the bottom of the list it scrolls.
+			row.grip = CreateFrame("Button", nil, row)
+			row.grip:SetPoint("TOPLEFT", row.slot.icon, "TOPRIGHT", 4, 2)
+			row.grip:SetPoint("BOTTOMRIGHT", row.slot.L, "BOTTOMLEFT", -4, -2)
+			row.grip:RegisterForDrag("LeftButton")
+			row.grip:SetScript("OnEnter", function(self)
+				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				GameTooltip:AddLine("Drag the name up or down to move the line", 1, 1, 1, true)
+				GameTooltip:Show()
+			end)
+			row.grip:SetScript("OnLeave", function() GameTooltip:Hide() end)
+			row.grip:SetScript("OnDragStart", function()
+				if not (selected and BuffCheckerDB.chars[selected]) then return end
+				GameTooltip:Hide()
+				content.drag = { row = row }
+				row:SetAlpha(0.4)
+				content:SetScript("OnUpdate", content.DragUpdate)
+			end)
+			row.grip:SetScript("OnDragStop", function() content.DragDrop() end)
 			rows[i] = row
 		end
 		local check = Resolve(entry)
@@ -1416,6 +1506,7 @@ RefreshList = function()
 		if above and Ticked(above) ~= Ticked(entry) then above = nil end
 		if below and Ticked(below) ~= Ticked(entry) then below = nil end
 		row.neighbour = { [-1] = above, [1] = below }
+		row.ticked = Ticked(entry)
 		row.up:SetEnabled(above ~= nil)
 		row.down:SetEnabled(below ~= nil)
 		row.box:SetChecked(spec and spec.watch[Key(entry)] and true or false)

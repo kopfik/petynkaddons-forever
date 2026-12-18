@@ -169,6 +169,7 @@ Open it with **`/bc`** (also `/buffchecker`), with a middle click on any button,
 | L, R, S+L, S+R | The [click slots](#click-slots-what-a-click-does). |
 | always | Keep the button on the bar all the time ([kind 2](#three-kinds-of-lines)). |
 | Arrows | Move the line up or down. The order of the list is the order of the buttons on the bar. |
+| Name (drag) | Drag the name of a line up or down to move it there: a gold line shows where it goes, near the top or the bottom the list scrolls. Ticked lines move among the ticked ones, unticked among the unticked. |
 | Remove | Delete the line. Its tick, click slots and icon are forgotten too. |
 
 **Bottom line**
