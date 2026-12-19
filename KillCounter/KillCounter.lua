@@ -773,6 +773,82 @@ UIDropDownMenu_Initialize(iconMenu, function()
 	Add("None", "none", nil)
 end, "MENU")
 
+-- DRAG A LINE by its name up or down (as in Buff Checker): a gold line shows where it goes, near the
+-- top or the bottom of the list it scrolls. Only among the shown lines, or among the not shown ones.
+local Drag = {} -- Drag.row = the line being dragged
+Drag.marker = content:CreateTexture(nil, "OVERLAY")
+Drag.marker:SetColorTexture(1, 0.82, 0, 1)
+Drag.marker:SetHeight(2)
+Drag.marker:Hide()
+
+-- where it would go now: the line under the mouse of the same part, before it (upper half) or after it
+function Drag.Target()
+	local from = Drag.row
+	if not from then return end
+	local _, y = GetCursorPosition()
+	for _, r in ipairs(rows) do
+		if r:IsShown() and r ~= from and r.entry and (r.entry.show ~= false) == (from.entry.show ~= false) then
+			local top, bottom = r:GetTop(), r:GetBottom()
+			local cy = y / r:GetEffectiveScale()
+			if top and bottom and cy <= top + 1 and cy >= bottom - 1 then
+				return r, cy < (top + bottom) / 2
+			end
+		end
+	end
+end
+
+function Drag.Update()
+	if not Drag.row then return end
+	local _, y = GetCursorPosition()
+	y = y / scroll:GetEffectiveScale()
+	local top, bottom = scroll:GetTop(), scroll:GetBottom()
+	if top and bottom then
+		local step = (y > top - 16 and -6) or (y < bottom + 16 and 6) or 0
+		if step ~= 0 then
+			scroll:SetVerticalScroll(math.max(0, math.min(scroll:GetVerticalScrollRange(), scroll:GetVerticalScroll() + step)))
+		end
+	end
+	local target, after = Drag.Target()
+	Drag.marker:ClearAllPoints()
+	if target then
+		Drag.marker:SetPoint("LEFT", target, after and "BOTTOMLEFT" or "TOPLEFT", 0, 0)
+		Drag.marker:SetPoint("RIGHT", target, after and "BOTTOMRIGHT" or "TOPRIGHT", 0, 0)
+		Drag.marker:Show()
+	else
+		Drag.marker:Hide()
+	end
+end
+
+function Drag.Start(row)
+	if not (row.canDrag and row.entry and me) then return end
+	GameTooltip:Hide()
+	Drag.row = row
+	row:SetAlpha(0.4)
+	content:SetScript("OnUpdate", Drag.Update)
+end
+
+function Drag.Stop()
+	local from = Drag.row
+	if not from then return end
+	local target, after = Drag.Target()
+	Drag.row = nil
+	content:SetScript("OnUpdate", nil)
+	Drag.marker:Hide()
+	from:SetAlpha(1)
+	if not (target and me) then return end
+	-- take the line out of the list and put it in again before / after the target
+	local l, a, b = me.list
+	for n, e in ipairs(l) do
+		if e == from.entry then a = n elseif e == target.entry then b = n end
+	end
+	if not (a and b) then return end
+	table.remove(l, a)
+	if b > a then b = b - 1 end -- (one line less above it now)
+	table.insert(l, after and b + 1 or b, from.entry)
+	UpdateTracker()
+	RefreshList()
+end
+
 local function MakeRow(i)
 	local row = CreateFrame("Frame", nil, content)
 	row:SetSize(560, ROW - 2)
@@ -792,6 +868,14 @@ local function MakeRow(i)
 	row.name:SetWidth(192) -- leaves room for the faction flag
 	row.name:SetJustifyH("LEFT")
 	row.name:SetWordWrap(false)
+
+	-- drag the name to move the line (see Drag)
+	row.grip = CreateFrame("Button", nil, row)
+	row.grip:SetPoint("LEFT", row.name, "LEFT", 0, 0)
+	row.grip:SetSize(192, ROW - 2)
+	row.grip:RegisterForDrag("LeftButton")
+	row.grip:SetScript("OnDragStart", function() Drag.Start(row) end)
+	row.grip:SetScript("OnDragStop", Drag.Stop)
 
 	-- the icon of the line on the screen; a click opens the menu of icons
 	row.icon = CreateFrame("Button", nil, row)
@@ -907,6 +991,7 @@ RefreshList = function()
 		local shown = entry.show ~= false
 		-- (not during a search: the neighbour in the list may be one that is not shown)
 		local above, below = me.list[i - 1], me.list[i + 1]
+		row.canDrag = find == "" and not KillCounterDB.sortKills -- (not during a search, nor sorted by kills)
 		row.up:SetEnabled(find == "" and not KillCounterDB.sortKills and above ~= nil and (above.show ~= false) == shown)
 		row.down:SetEnabled(find == "" and not KillCounterDB.sortKills and below ~= nil and (below.show ~= false) == shown)
 		row:Show()

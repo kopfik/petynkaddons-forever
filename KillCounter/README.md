@@ -122,7 +122,7 @@ Open it with **`/kc`** (also `/killcounter`) or with a middle click on the **Kil
 **Top line**
 
 - **Add target** adds the name of your target, a mob or a player.
-- **Search** (top right) shows only the lines whose name or NPC ID contains the typed text. The X in it clears it. The arrows are off while you search.
+- **Search** (top right) shows only the lines whose name or NPC ID contains the typed text. The X in it clears it. The arrows and dragging are off while you search.
 
 **The list.** The first line, **Add:**, adds a name, an NPC ID or a group with `*` (see [Three ways](#three-ways-to-say-what-to-count)). Every other line is one thing you count, from left to right:
 
@@ -134,6 +134,7 @@ Open it with **`/kc`** (also `/killcounter`) or with a middle click on the **Kil
 | kills | The count. |
 | goal | Optional. With a goal the count shows as `count/goal (percent)`. Empty it to show just the count. |
 | Arrows | Move the line up or down (also on the screen). They move a line only among the ticked lines, or among the unticked ones. |
+| Name (drag) | Drag the name of a line up or down to move it there: a gold line shows where it goes, near the top or the bottom the list scrolls. The same rules as the arrows. |
 | Reset | Sets the count to 0. It asks first. |
 | Remove | Takes the line out of the list. The count is **kept** (see [below](#counts-are-never-lost-by-accident)). |
 
@@ -142,7 +143,7 @@ Open it with **`/kc`** (also `/killcounter`) or with a middle click on the **Kil
 - **Frame**, **Compact**: see [The counts on the screen](#the-counts-on-the-screen).
 - **Hide** hides the counts on the screen. The lines keep their show ticks, so unticking Hide brings everything back as it was.
 - **Sort A-Z** puts the list in alphabetical order (ticked and unticked lines each on their own). The arrows can change it afterwards.
-- **Sort by kills** keeps the list ordered by kills, most first, also on the screen. While it is on, the button stays lit and the arrows are off. Click it again, or **Sort A-Z**, to turn it off.
+- **Sort by kills** keeps the list ordered by kills, most first, also on the screen. While it is on, the button stays lit and the arrows and dragging are off. Click it again, or **Sort A-Z**, to turn it off.
 
 ## Chat commands and macros
 
