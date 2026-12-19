@@ -131,7 +131,7 @@ Custom Counter              [-]
 
 Open it with **`/cc`** (also `/customcounter`) or with a middle click on the **Custom Counter** bar. Esc, the X or a middle click anywhere over the window closes it. With [petynkaddons](../PetynkAddons/README.md) installed, the list is the **Counters** tab of the petynkaddons window instead of a window of its own.
 
-**Top line:** **Add gold**, **Add rep** and **Add skill** (see [How to add things](#how-to-add-things)), and **Search** (top right), which shows only the lines whose name contains the typed text. The X in it clears it. The arrows are off while you search.
+**Top line:** **Add gold**, **Add rep** and **Add skill** (see [How to add things](#how-to-add-things)), and **Search** (top right), which shows only the lines whose name contains the typed text. The X in it clears it. The arrows and dragging are off while you search.
 
 **The list.** The first line, **Add:**, is the field for adding. Every other line is one thing you follow, from left to right:
 
@@ -144,6 +144,7 @@ Open it with **`/cc`** (also `/customcounter`) or with a middle click on the **C
 | goal | Optional. With a goal the count shows as `have/goal (percent)`. Empty it to show just the count. |
 | left | Needs a goal. Shows how many are still missing instead of the percent. |
 | Arrows | Move the line up or down (also on the screen). They move a line only among the ticked lines, or among the unticked ones. |
+| Name (drag) | Drag the name of a line up or down to move it there: a gold line shows where it goes, near the top or the bottom the list scrolls. The same rules as the arrows. |
 | Remove | Takes the line out of the list. Nothing is lost, the amounts are always read from the game. |
 
 **Bottom line**
