@@ -668,9 +668,11 @@ local function MakeRow(i)
 			ShoppingList(terms)
 		else
 			if r.learn then
-				-- not learned: the pattern / formula that teaches it, at the auction house
-				if r.learn.recipeItem and AuctionHouseFrame and AuctionHouseFrame:IsShown() then
-					ShoppingList({ { searchString = ItemName(r.learn.recipeItem), isExact = true } })
+				-- not learned: the pattern / formula that teaches it and the product, at the auction house
+				if AuctionHouseFrame and AuctionHouseFrame:IsShown() then
+					local terms = { { searchString = ItemName(r.out), isExact = true } }
+					if r.learn.recipeItem then table.insert(terms, 1, { searchString = ItemName(r.learn.recipeItem), isExact = true }) end
+					ShoppingList(terms)
 				end
 				return
 			end
