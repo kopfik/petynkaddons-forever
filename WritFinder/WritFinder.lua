@@ -332,7 +332,7 @@ end
 -- next time (the auction house lets addons search only now and then).
 ---------------------------------------------------------------------------
 local scan -- the running search: { queue = {...}, pos, writs = {name -> row}, waiting, sentAt }
-local RefreshList, SetStatus, RefreshCrates, crateView, SetWaypoint, WritContinent -- defined further down
+local RefreshList, SetStatus, RefreshCrates, crateView, SetWaypoint, WritContinent, WritTooHigh, WritPlaceText -- defined further down
 
 local function ahOpen()
 	return AuctionHouseFrame and AuctionHouseFrame:IsShown()
@@ -966,7 +966,7 @@ for _, tier in ipairs({ "Apprentice", "Journeyman", "Expert", "Artisan" }) do
 	tierX = tierX + 94
 end
 
--- text filter: only the lines whose name or tier (crates: also a material) contains the text
+-- text filter: only the lines whose name, tier or delivery zone / NPC (crates: also a material) contains the text
 local search = CreateFrame("EditBox", "WritFinderSearch", panel, "SearchBoxTemplate")
 search:SetSize(140, 20)
 search:SetPoint("TOPRIGHT", -40, -32)
@@ -1342,6 +1342,20 @@ mineBox:SetScript("OnClick", function(self)
 end)
 ButtonTip(mineBox, "Treat Owned Items as Free", "On: crates and materials you have (Syndicator: bags, bank and mail of your characters) cost nothing - what is worth filling from your bags. Off: all at the auction house price - what you could sell them for instead.")
 
+-- writs: only those turned in in zones near your level
+local levelBox = CreateFrame("CheckButton", nil, writView, "UICheckButtonTemplate")
+levelBox:SetSize(22, 22)
+levelBox:SetPoint("BOTTOMLEFT", 196, 6)
+levelBox.text = levelBox.text or levelBox.Text or levelBox:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+levelBox.text:ClearAllPoints()
+levelBox.text:SetPoint("LEFT", levelBox, "RIGHT", 1, 0)
+levelBox.text:SetText("Near My Level")
+levelBox:SetScript("OnClick", function(self)
+	WritFinderDB.nearLevel = self:GetChecked() or nil
+	RefreshList()
+end)
+ButtonTip(levelBox, "Near My Level", "On: writs turned in in a zone that starts 5 or more levels above you are left out. Zones the addon does not know (cities, new zones) always stay.")
+
 -- back to the cheapest bundle in every crate
 local resetPicks = CreateFrame("Button", nil, crateView, "UIPanelButtonTemplate")
 resetPicks:SetSize(110, 20)
@@ -1629,7 +1643,8 @@ RefreshList = function()
 	end
 	writView:SetShown(not crates)
 	crateView:SetShown(crates)
-	standingText:SetPoint("BOTTOMLEFT", crates and 430 or 200, 12) -- crates: right of Owned as Free and Reset Selection
+	standingText:SetPoint("BOTTOMLEFT", crates and 430 or 310, 12) -- right of Owned as Free and Reset Selection / Near My Level
+	levelBox:SetChecked(WritFinderDB.nearLevel == true)
 	local filter = (search:GetText() or ""):lower():match("^%s*(.-)%s*$")
 	if crates then
 		RefreshCrates(filter)
@@ -1660,8 +1675,10 @@ RefreshList = function()
 		local done = Done(data)
 		if done then doneCount = doneCount + 1 end
 		if not done and not (data.tier and WritFinderDB.hideTier[data.tier])
+			and not (WritFinderDB.nearLevel and WritTooHigh(data.item))
 			and (filter == "" or data.item:lower():find(filter, 1, true)
-				or (data.tier and data.tier:lower():find(filter, 1, true))) then
+				or (data.tier and data.tier:lower():find(filter, 1, true))
+				or WritPlaceText(data.item):find(filter, 1, true)) then
 			list[#list + 1] = data
 		end
 	end
@@ -1963,6 +1980,33 @@ end
 -- where the writ goes: your own turn-in first (it is what you saw), then Questie
 local function DeliveryPlace(writItem)
 	return WritFinderDB.delivery[writItem] or QuestiePlace(writItem)
+end
+
+-- the level each zone starts at; zones not here (cities, zones new in this game) are never left out
+local ZONE_LEVEL = {
+	["The Barrens"] = 10, ["Westfall"] = 10, ["Silverpine Forest"] = 10, ["Loch Modan"] = 10, ["Darkshore"] = 10,
+	["Redridge Mountains"] = 15, ["Stonetalon Mountains"] = 15, ["Ashenvale"] = 18, ["Duskwood"] = 18,
+	["Wetlands"] = 20, ["Hillsbrad Foothills"] = 20, ["Thousand Needles"] = 25,
+	["Alterac Mountains"] = 30, ["Arathi Highlands"] = 30, ["Desolace"] = 30, ["Stranglethorn Vale"] = 30,
+	["Badlands"] = 35, ["Dustwallow Marsh"] = 35, ["Swamp of Sorrows"] = 35,
+	["Feralas"] = 40, ["The Hinterlands"] = 40, ["Tanaris"] = 40, ["Searing Gorge"] = 43,
+	["Azshara"] = 45, ["Blasted Lands"] = 45, ["Felwood"] = 48, ["Un'Goro Crater"] = 48,
+	["Burning Steppes"] = 50, ["Western Plaguelands"] = 51, ["Eastern Plaguelands"] = 53, ["Winterspring"] = 53,
+	["Deadwind Pass"] = 55, ["Silithus"] = 55,
+}
+
+-- where the writ is turned in, for the search box: "zone npc" in small letters ("" when not known)
+WritPlaceText = function(writItem)
+	local place = DeliveryPlace(writItem)
+	if not place then return "" end
+	return ((place.zone or "") .. " " .. (place.npc or "")):lower()
+end
+
+-- the writ is turned in in a zone that starts 5 or more levels above you
+WritTooHigh = function(writItem)
+	local place = DeliveryPlace(writItem)
+	local level = place and place.zone and ZONE_LEVEL[place.zone]
+	return level ~= nil and level >= UnitLevel("player") + 5
 end
 
 ---------------------------------------------------------------------------

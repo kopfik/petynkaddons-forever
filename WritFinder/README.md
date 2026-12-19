@@ -35,6 +35,8 @@ Open the auction house and click the **writ icon** on its right side, under the 
 - **Required Item**: the item the writ asks for. **Writ Price**, **Item Price**, **Total Price**: the cheapest writ, the cheapest item it asks for (Crafted Solid Shot: 200 of them), both together.
 - **Net / Writ**: total price - the money of the writ's Coin Pouch (the average of the last pouches of its tier you opened). **Net / 100 Rep**: the same for 100 reputation, net / reputation x 100. The list is sorted by it. Green with "+": you earn money.
 - **Cum. Rep** (cumulative reputation): each writ can be turned in only once per character. This adds up the reputation from the top of the list down to that line. The mouse over it shows the purchase cost (what you pay at the auction house), the Coin Pouch reward, the net gold (+ you earn, - you pay) and whether that reaches the next standing and Exalted (or how much is short). A click puts all those writs and items into an Auctionator shopping list.
+- **Search** (top right) also finds writs by the zone or NPC they are delivered to (e.g. "moonglade").
+- **Near My Level** (bottom left): leaves out writs delivered in a zone that starts 5 or more levels above you. Cities and zones new in WoW Forever are never left out.
 - Writs you have already turned in are not in the list (the line with your standing says how many). In the route, writs you carry but have already done are under **Already done**.
 - **Waylaid Crate + Receipt** (blue line): an empty crate with a Forged Delivery Receipt (15 Merchant's Favor) gives 50 reputation without a limit, as often as you want. Writs above it are cheaper reputation.
 - The mouse over a price shows the prices of the last 10 searches.
