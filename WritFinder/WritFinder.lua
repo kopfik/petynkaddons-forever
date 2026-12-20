@@ -746,6 +746,9 @@ local PouchMoney -- (the rest is in this block only: the file is near Lua's limi
 do
 local POUCH_NAME = "Coin Pouch"
 local POUCH_KEEP = 10 -- the last N openings of each tier make the average
+-- money of one pouch until one of that tier is opened (writs are one-time: without it the first
+-- writs would show nothing). Average of 8-10 pouches opened in the game, 2026-12-19.
+local DEFAULT_POUCH = { Journeyman = 8750, Expert = 21500, Artisan = 53900 }
 
 -- item ID -> how many Coin Pouches of it are in the bags
 local function PouchCounts()
@@ -762,15 +765,17 @@ local function PouchCounts()
 	return counts
 end
 
--- average money of one pouch of this tier (else of all pouches opened), and whether it is the latter
+-- average money of one pouch of this tier (else the usual amount of the tier, else of all pouches
+-- opened), and a note for the tooltip when it is not from pouches of this tier
 function PouchMoney(tier)
 	local function Avg(list) if list and #list > 0 then local sum = 0 for _, v in ipairs(list) do sum = sum + v end return sum / #list end end
 	local avg = Avg(WritFinderDB.pouch[tier])
-	if avg then return math.floor(avg + 0.5), false end
+	if avg then return math.floor(avg + 0.5), "" end
+	if DEFAULT_POUCH[tier] then return DEFAULT_POUCH[tier], " (usual amount, none of this tier opened yet)" end
 	local all = {}
 	for _, list in pairs(WritFinderDB.pouch) do for _, v in ipairs(list) do all[#all + 1] = v end end
 	avg = Avg(all)
-	if avg then return math.floor(avg + 0.5), true end
+	if avg then return math.floor(avg + 0.5), " (from other tiers)" end
 end
 
 local pouches, money, opened, earned -- counts in the bags, money now; { id, at } of a pouch gone, { amount, at } of money that came
@@ -1102,13 +1107,13 @@ local function PriceCell(row, x, which)
 		elseif which == "net" then
 			GameTooltip:AddLine(data.item .. ": total price - Coin Pouch")
 			local pouch, other = PouchMoney(data.tier)
-			GameTooltip:AddLine(pouch and ("Coin Pouch: about %s back%s"):format(Money(pouch), other and " (from other tiers)" or "")
+			GameTooltip:AddLine(pouch and ("Coin Pouch: about %s back%s"):format(Money(pouch), other)
 				or "Coin Pouch: not opened yet, not counted.", 1, 1, 1)
 		else
 			GameTooltip:AddLine(data.item .. ": price of 100 reputation")
 			GameTooltip:AddLine(rep and ("%d reputation per writ"):format(rep) or "Reputation of this tier not known yet.", 1, 1, 1)
 			local pouch, other = PouchMoney(data.tier)
-			GameTooltip:AddLine(pouch and ("Coin Pouch: about %s back%s"):format(Money(pouch), other and " (from other tiers)" or "")
+			GameTooltip:AddLine(pouch and ("Coin Pouch: about %s back%s"):format(Money(pouch), other)
 				or "Coin Pouch: not opened yet, not counted.", 1, 1, 1)
 		end
 		-- the prices of the last searches
