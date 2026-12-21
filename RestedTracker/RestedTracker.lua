@@ -28,13 +28,17 @@ local OUTSIDE = 0.25                 -- outside an inn or a city: a quarter of t
 local CAP = 1.5                      -- at most this many levels
 local LEGACY = 1.2                   -- the Legacy talent: 20% more and 20% faster
 local RESTING_ICON = "Interface\\CharacterFrame\\UI-StateIcon" -- the "zzz" of the player frame
+-- world buffs shown at a character with the time left (it stops while the character is logged out)
+local WORLD_BUFFS = { 22888, 16609 } -- Rallying Cry of the Dragonslayer, Warchief's Blessing
 
 -- RestedTrackerDB = {
---   chars[charKey] = { class, level, xpMax, rested, at = time(), resting, maxLevel, show, legacy, added },
+--   chars[charKey] = { class, level, xpMax, rested, at = time(), resting, maxLevel, show, legacy, added,
+--                      buffs = { [spellID] = seconds left }, buffsAt = time() },
 --   pos = tracker position, frame = window frame on, compact, hidden, collapsed }
 -- rested and xpMax are experience points as the game tells them, saved at the time "at"
 RestedTrackerDB = RestedTrackerDB
 local me, myKey -- RestedTrackerDB.chars[myKey]: this character
+local leaving -- true from leaving the world (a logout) until entering it again: the buffs are not read then
 local RefreshList, UpdateTracker, ToggleWindow
 
 local function Secret(v) return issecretvalue ~= nil and issecretvalue(v) end
@@ -52,6 +56,20 @@ end
 -- (not at the logout: the game then tells 0 and "not resting"; the last read stays, at most a minute old)
 local function ReadMe()
 	if not me then return end
+	-- the world buffs and their time left (not while logging out: the game may tell no buffs then)
+	if not leaving and C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID then
+		local buffs = {}
+		for _, id in ipairs(WORLD_BUFFS) do
+			local aura = C_UnitAuras.GetPlayerAuraBySpellID(id)
+			local exp = aura and aura.expirationTime
+			if exp and Secret(exp) then buffs = nil break end -- hidden in an instance: keep the last read
+			if exp and exp > 0 then buffs[id] = math.floor(exp - GetTime()) end
+		end
+		if buffs then
+			me.buffs = next(buffs) and buffs or nil
+			me.buffsAt = time()
+		end
+	end
 	local xpMax = UnitXPMax("player")
 	if not xpMax or xpMax <= 0 then return end -- the game does not know now: keep what was read before
 	me.level = UnitLevel("player")
@@ -142,6 +160,7 @@ local FULL_COLOR = { r = 0.1, g = 1, b = 0.1 }                      -- full: gre
 local TOP_HEIGHT = 32        -- the "Rested" bar (like "All Objectives")
 local TOP_GAP = 6            -- space under it
 local BLOCK_X = 20           -- lines start this far right of the bar (blockOffsetX)
+local RIGHT_INSET = 5        -- compact: the % ends this far left of the right end
 local LINE_SPACING = 4       -- between lines (lineSpacing)
 local BLOCK_SPACING = 10     -- between two characters (fromBlockOffsetY)
 local LEVEL_WIDTH = 18       -- the level before the name (two digits)
@@ -165,6 +184,30 @@ header.button:SetScript("OnClick", function()
 	RestedTrackerDB.collapsed = not RestedTrackerDB.collapsed or nil
 	UpdateTracker()
 end)
+-- left of it a button that switches between compact (one line per character) and two lines
+header.compact = CreateFrame("Button", nil, header)
+header.compact:SetSize(18, 19)
+header.compact:SetPoint("RIGHT", header.button, "LEFT", -2, 0)
+if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("ui-questtrackerbutton-filter") then
+	header.compact:SetNormalAtlas("ui-questtrackerbutton-filter")
+	header.compact:SetPushedAtlas("ui-questtrackerbutton-filter-pressed")
+else
+	header.compact:SetNormalTexture("Interface\\Buttons\\UI-OptionsButton") -- (an older client)
+end
+header.compact:SetHighlightAtlas("ui-questtrackerbutton-red-highlight", "ADD")
+header.compact:SetScript("OnClick", function()
+	PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+	RestedTrackerDB.compact = not RestedTrackerDB.compact or nil
+	UpdateTracker()
+	if RefreshList then RefreshList() end
+	if PetynkAddons and PetynkAddons.TrackerChanged then PetynkAddons.TrackerChanged() end
+end)
+header.compact:SetScript("OnEnter", function(self)
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	GameTooltip:AddLine(RestedTrackerDB.compact and "Two lines per character" or "Compact: one line per character")
+	GameTooltip:Show()
+end)
+header.compact:SetScript("OnLeave", function() GameTooltip:Hide() end)
 local function SetCollapsed(collapsed)
 	local state = collapsed and "ui-questtrackerbutton-expand-all" or "ui-questtrackerbutton-collapse-all"
 	header.button:SetNormalAtlas(state)
@@ -297,7 +340,23 @@ local function RestedText(char)
 	return Percent(levels) .. ", full in " .. TimeText(left), false
 end
 
--- one character: its level and name (class colour), under it "- 120%, full in 3d 4h"; returns the new y
+-- the world buffs of a character: { { icon, seconds left }, ... }
+-- (this character: counted down since the last read; the others: as when they logged out)
+local function Buffs(char)
+	local list = {}
+	for _, id in ipairs(char.buffs and WORLD_BUFFS or {}) do
+		local left = char.buffs[id]
+		if left and char == me then left = left - (time() - (char.buffsAt or time())) end
+		if left and left > 0 then
+			list[#list + 1] = { C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(id) or 134400, left }
+		end
+	end
+	return list
+end
+local BUFF_ICON = 24 -- size of a world buff icon at the right end of a character
+
+-- one character: its level and name (class colour), under it "- 120%, full in 3d 4h" and its world
+-- buffs at the right end (compact: only the %, no buffs); returns the new y
 local n -- lines used so far
 local function AddLine(key, char, y)
 	n = n + 1
@@ -310,6 +369,15 @@ local function AddLine(key, char, y)
 		line.title:SetWordWrap(false)
 		line.count = tracker:CreateFontString(nil, "ARTWORK", font)
 		line.count:SetWidth(TRACKER_WIDTH - BLOCK_X)
+		-- the world buffs as icons with the time left under them (as the game's buffs), at the right end
+		line.wb = {}
+		for i = 1, #WORLD_BUFFS do
+			local icon = tracker:CreateTexture(nil, "ARTWORK")
+			icon:SetSize(BUFF_ICON, BUFF_ICON)
+			icon.time = tracker:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+			icon.time:SetPoint("TOP", icon, "BOTTOM", 0, -1)
+			line.wb[i] = icon
+		end
 		-- the level before the name, room for two digits, so the names start in one column
 		line.level = tracker:CreateFontString(nil, "ARTWORK", font)
 		line.level:SetWidth(LEVEL_WIDTH)
@@ -334,9 +402,8 @@ local function AddLine(key, char, y)
 	line.count:ClearAllPoints()
 	local compact = RestedTrackerDB.compact
 	if compact then
-		-- compact: the numbers at the right end of the name's line, without the dash
-		line.title:SetWidth(TRACKER_WIDTH - BLOCK_X - LEVEL_WIDTH - 5 - 90)
-		line.count:SetPoint("TOPRIGHT", tracker, "TOPRIGHT", 0, y)
+		-- compact: only the % at the right end of the name's line (the name gets the rest, below)
+		line.count:SetPoint("TOPRIGHT", tracker, "TOPRIGHT", -RIGHT_INSET, y)
 		line.count:SetJustifyH("RIGHT")
 	else
 		line.title:SetWidth(TRACKER_WIDTH - BLOCK_X - LEVEL_WIDTH - 5)
@@ -344,14 +411,34 @@ local function AddLine(key, char, y)
 		line.count:SetJustifyH("LEFT")
 	end
 	local text, full = RestedText(char)
-	if compact then text = text:gsub(", full in ", "  ") end
+	if compact and char.xpMax and char.xpMax > 0 then text = Percent((Rested(char))) end
 	line.count:SetText((compact and "" or (QUEST_DASH or "- ")) .. text)
+	if compact then line.title:SetWidth(TRACKER_WIDTH - BLOCK_X - LEVEL_WIDTH - 5 - RIGHT_INSET - line.count:GetStringWidth() - 8) end
 	local c = full and FULL_COLOR or LINE_COLOR
 	line.count:SetTextColor(c.r, c.g, c.b)
 	line.icon:SetShown(char.resting)
 	line.title:Show()
 	line.level:Show()
 	line.count:Show()
+	-- not compact: the world buffs at the right end, the time written as the game writes it at its
+	-- buffs ("2 h", "59 m")
+	local buffs = compact and {} or Buffs(char)
+	for i, icon in ipairs(line.wb) do
+		local b = buffs[i]
+		icon:SetShown(b and true or false)
+		icon.time:SetShown(b and true or false)
+		if b then
+			icon:ClearAllPoints()
+			icon:SetPoint("TOPRIGHT", tracker, "TOPRIGHT", -(#buffs - i) * (BUFF_ICON + 3), y)
+			icon:SetTexture(b[1])
+			if SecondsToTimeAbbrev then
+				icon.time:SetFormattedText(SecondsToTimeAbbrev(b[2]))
+			else
+				icon.time:SetText(b[2] >= 3600 and (math.ceil(b[2] / 3600) .. " h") or (math.ceil(b[2] / 60) .. " m"))
+			end
+		end
+	end
+	if #buffs > 0 then line.title:SetWidth(TRACKER_WIDTH - BLOCK_X - LEVEL_WIDTH - 5 - #buffs * (BUFF_ICON + 3)) end
 	if compact then return y - line.title:GetStringHeight() - LINE_SPACING * 2 end
 	return y - line.title:GetStringHeight() - LINE_SPACING - line.count:GetStringHeight() - BLOCK_SPACING
 end
@@ -379,6 +466,7 @@ UpdateTracker = function()
 		lines[i].level:Hide()
 		lines[i].count:Hide()
 		lines[i].icon:Hide()
+		for _, icon in ipairs(lines[i].wb) do icon:Hide() icon.time:Hide() end
 	end
 	local height = math.max(TOP_HEIGHT, -y)
 	tracker:SetHeight(height)
@@ -494,7 +582,7 @@ local frameBox = MakeBox("Frame", "A window frame around the tracker on the scre
 	UpdateTracker()
 	if PetynkAddons and PetynkAddons.TrackerChanged then PetynkAddons.TrackerChanged() end
 end)
-local compactBox = MakeBox("Compact", "The numbers on the same line as the name, at its right end.", function(self)
+local compactBox = MakeBox("Compact", "Only the % on the same line as the name, at its right end. The button left of - on the tracker's bar does the same.", function(self)
 	RestedTrackerDB.compact = self:GetChecked() or nil
 	UpdateTracker()
 end)
@@ -691,9 +779,16 @@ events:RegisterEvent("UPDATE_EXHAUSTION")     -- the rested experience changed
 events:RegisterEvent("PLAYER_XP_UPDATE")
 events:RegisterEvent("PLAYER_LEVEL_UP")
 events:RegisterEvent("MODIFIER_STATE_CHANGED")
+events:RegisterEvent("PLAYER_LEAVING_WORLD")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:SetScript("OnEvent", function(self, event)
 	if event == "PLAYER_LOGIN" then
 		LoadSettings()
+	elseif event == "PLAYER_LEAVING_WORLD" then
+		leaving = true
+	elseif event == "PLAYER_ENTERING_WORLD" then
+		leaving = nil
+		if me then ReadMe() UpdateTracker() end
 	elseif event == "MODIFIER_STATE_CHANGED" then
 		-- the tracker takes the mouse only while Alt is held (to be dragged); Alt let go during a drag
 		-- ends the drag here (the mouse-up would not reach the tracker any more)
