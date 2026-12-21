@@ -123,7 +123,7 @@ Custom Counter              [-]
 - Only lines with the **show** box ticked are on the screen.
 - With a goal the line shows `have/goal (percent)`. With the **left** box ticked it shows how many are still missing instead: `707/900 (193 left)`.
 - A reached goal turns grey with a green tick.
-- **Compact** (in the window) puts the count on the same line as the name, at its right end.
+- **Compact** (in the window) puts the count on the same line as the name, at its right end. The button left of the - on the tracker's bar switches it too.
 - **Frame** (in the window) puts a window frame around the counts, with a gear button (opens `/cc`) and an X (hides the counts).
 - **Move** the counts with **Alt + drag**.
 

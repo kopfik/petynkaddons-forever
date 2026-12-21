@@ -53,7 +53,7 @@ Type `/cdt` or middle-click (mouse wheel) the **Cooldowns** bar on the screen to
 - **character** is whose cooldown it is; **ready in** is how long until it is ready.
 - **Remove** stops following it (also for another character, e.g. a deleted one). A profession cooldown removed by hand is not found by itself again; add it by hand to have it back.
 - **On the screen** the lines are split into one section per character (the one you are logged in on first, the soonest ready at the top), under a **Cooldowns** bar, as in the quest tracker. The button on the right of each bar folds that section, or with the top bar everything, up and opens it again.
-- **Compact** puts the time on the same line as the name, at its right end.
+- **Compact** puts the time on the same line as the name, at its right end. The button left of the - on the tracker's bar switches it too.
 - **Frame** puts a window frame around the cooldowns on the screen. Its X hides them, as **Hide** does.
 - **Hide** hides the cooldowns on the screen; the lines keep their show ticks. `/cdt hide` and `/cdt show` do the same (also from a macro).
 - **Chat when ready** turns the line in the chat on or off.

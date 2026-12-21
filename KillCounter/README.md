@@ -108,7 +108,7 @@ Kill Counter               [-]
 - **Kill Counter** is the top bar. Its button on the right folds everything up and opens it again. A **middle click** (pressing the mouse wheel) on it opens the `/kc` window.
 - **Mob Kills** and **Player Kills** are the two sections. Each folds up on its own with its button. A section with nothing to show is left out.
 - Only lines with the **show** box ticked are on the screen.
-- **Compact** (in the window) puts the count on the same line as the name, at its right end. That is the layout in the screenshot.
+- **Compact** (in the window) puts the count on the same line as the name, at its right end. That is the layout in the screenshot. The button left of the - on the tracker's bar switches it too.
 - **Frame** (in the window) puts a window frame around the counts, with a gear button (opens `/kc`) and an X (hides the counts).
 - **Move** the counts with **Alt + drag**. Without Alt they let all clicks through, so they never get in the way of the game world.
 - The **icon** left of each name is a skull for a mob and the faction flag for a player. It can be changed per line, see below.

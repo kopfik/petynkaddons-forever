@@ -274,6 +274,30 @@ local header = MakeBar(TOP_HEIGHT, "ui-questtracker-primary-objective-header", "
 	"ui-questtrackerbutton-collapse-all", "ui-questtrackerbutton-expand-all", "ui-questtrackerbutton-red-highlight", -1, 18, 19,
 	function() CustomCounterDB.collapsed = not CustomCounterDB.collapsed or nil end)
 header:SetPoint("TOPLEFT", 0, 0)
+-- left of its - a button that switches between compact (one line each) and two lines (as in Rested Tracker)
+header.compact = CreateFrame("Button", nil, header)
+header.compact:SetSize(18, 19)
+header.compact:SetPoint("RIGHT", header.button, "LEFT", -2, 0)
+if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("ui-questtrackerbutton-filter") then
+	header.compact:SetNormalAtlas("ui-questtrackerbutton-filter")
+	header.compact:SetPushedAtlas("ui-questtrackerbutton-filter-pressed")
+else
+	header.compact:SetNormalTexture("Interface\\Buttons\\UI-OptionsButton") -- (an older client)
+end
+header.compact:SetHighlightAtlas("ui-questtrackerbutton-red-highlight", "ADD")
+header.compact:SetScript("OnClick", function()
+	PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+	CustomCounterDB.compact = not CustomCounterDB.compact or nil
+	UpdateTracker()
+	if RefreshList then RefreshList() end
+	if PetynkAddons and PetynkAddons.TrackerChanged then PetynkAddons.TrackerChanged() end
+end)
+header.compact:SetScript("OnEnter", function(self)
+	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	GameTooltip:AddLine(CustomCounterDB.compact and "Two lines each" or "Compact: one line each")
+	GameTooltip:Show()
+end)
+header.compact:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
 -- the sections, like "Quests": each folds up on its own
 local SECTIONS = {
