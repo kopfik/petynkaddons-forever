@@ -103,7 +103,7 @@ Every line in the list is one button on the bar. A line can be one of three kind
 
 **2. A buff line with "always" ticked.** It still watches the buff, but the button **never disappears**. It is in colour when the buff is on and red when it is missing. Useful when you switch between two buffs and want a button to switch with, for example Mage Armor / Ice Armor: left click for one, right click for the other, and the icon shows the one you have on.
 
-**3. An empty line** (button **Add empty**). It watches nothing. It is simply a button that is always on the bar and does whatever you put into its click slots: a trinket, a potion, a spell you want close at hand. Gear is put on instead of used. Two trinkets on L and R make a trinket swap button: left click wears one, right click the other, in the same trinket slot, and the icon shows the one you wear.
+**3. An empty line** (button **Add empty**). It watches nothing. It is simply a button that is always on the bar and does whatever you put into its click slots: a trinket, a potion, a spell you want close at hand. Gear is put on instead of used. Two trinkets on L and R make a trinket swap button: left click wears one, right click the other, in the same trinket slot, and the icon shows the one you wear. The same with spells that put a buff on you (hunter aspects...): the icon shows the one that is on.
 
 ## Click slots: what a click does
 

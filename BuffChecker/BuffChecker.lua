@@ -365,7 +365,14 @@ end
 --          secondsLeft (nil = no timer), total duration of the buff in seconds (nil = unknown),
 --          icon of the buff that is on (nil = unknown)
 local function GetState(check, buffs)
-	if check.empty then return true end -- no buff: always fine
+	if check.empty then -- no buff: always fine; the icon of a spell in its click slots whose buff is on
+		-- you (hunter aspects: the one you have on)
+		for _, buffName in ipairs(buffs or EMPTY) do
+			local aura = C_UnitAuras.GetAuraDataBySpellName("player", buffName, "HELPFUL")
+			if aura and not IsSecret(aura) and not IsSecret(aura.icon) then return true, nil, nil, aura.icon end
+		end
+		return true
+	end
 	if check.weapon then
 		local off = check.weapon == "off"
 		if off then -- shield, book or nothing in the off hand: nothing to put oil on, do not nag
