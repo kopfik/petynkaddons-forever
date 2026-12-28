@@ -402,9 +402,36 @@ for _, f in ipairs({ tracker, border, header }) do
 end
 border:EnableMouse(true)
 
+-- using an item from the tracker (Salt Shaker...) needs a secure button of the game. There is one: it is
+-- put over the line under the mouse (out of combat only), not tied to the tracker the rest of the time,
+-- so the tracker can still be moved and drawn again in combat.
+tracker.use = CreateFrame("Button", "CooldownTrackerUseButton", UIParent, "SecureActionButtonTemplate")
+tracker.use:Hide()
+tracker.use:SetFrameStrata("HIGH")
+tracker.use:RegisterForClicks("AnyUp", "AnyDown")
+tracker.use:SetAttribute("type", "item")
+tracker.use:RegisterForDrag("LeftButton")
+tracker.use:SetScript("OnDragStart", StartMove)
+tracker.use:SetScript("OnDragStop", StopMove)
+tracker.use:SetScript("OnEnter", function(self)
+	GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+	GameTooltip:AddLine("Click: use " .. (C_Item.GetItemNameByID(self.itemID or 0) or "it"), 1, 1, 1)
+	GameTooltip:Show()
+end)
+local function PutAwayUse()
+	if InCombatLockdown() then return end
+	tracker.use:Hide()
+	tracker.use:ClearAllPoints()
+end
+tracker.use:SetScript("OnLeave", function() GameTooltip:Hide() PutAwayUse() end)
+tracker.use:RegisterEvent("PLAYER_REGEN_DISABLED") -- (still allowed at that moment)
+tracker.use:SetScript("OnEvent", PutAwayUse)
+
 -- one cooldown: yellow name, under it "- 2d 14h" (or a green "Ready"); returns the new y
+-- mine: a cooldown of this character (a click on a recipe opens it in the profession window, on an
+-- item uses it)
 local n -- lines used so far
-local function AddLine(entry, y)
+local function AddLine(entry, y, mine)
 	n = n + 1
 	local line = lines[n]
 	if not line then
@@ -420,6 +447,37 @@ local function AddLine(entry, y)
 		line.icon = tracker:CreateTexture(nil, "ARTWORK")
 		line.icon:SetSize(16, 16)
 		line.icon:SetPoint("RIGHT", line.title, "LEFT", -2, 0)
+		-- a recipe of this character: its icon and name take a click that opens it in the profession
+		-- window (only there: the rest of the tracker never blocks clicks in the world)
+		line.click = CreateFrame("Button", nil, tracker)
+		line.click:SetPoint("TOPLEFT", line.icon, "TOPLEFT")
+		line.click:SetPoint("BOTTOMRIGHT", line.title, "BOTTOMRIGHT")
+		line.click:RegisterForDrag("LeftButton")
+		line.click:SetScript("OnDragStart", StartMove)
+		line.click:SetScript("OnDragStop", StopMove)
+		line.click:SetScript("OnClick", function(self)
+			if IsAltKeyDown() or InCombatLockdown() then return end
+			if self.recipe and C_TradeSkillUI and C_TradeSkillUI.OpenRecipe then pcall(C_TradeSkillUI.OpenRecipe, self.recipe) end
+		end)
+		line.click:SetScript("OnEnter", function(self)
+			if self.item then -- an item: the secure button over this line takes the click
+				if InCombatLockdown() then return end
+				local use = tracker.use
+				use.itemID = self.item
+				use:SetAttribute("item", "item:" .. self.item)
+				-- (a secure button must not be anchored to the tracker: placed on the screen by numbers)
+				local s = self:GetEffectiveScale() / UIParent:GetEffectiveScale()
+				use:ClearAllPoints()
+				use:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", self:GetLeft() * s, self:GetBottom() * s)
+				use:SetSize(self:GetWidth() * s, self:GetHeight() * s)
+				use:Show()
+				return
+			end
+			GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+			GameTooltip:AddLine("Click: open it in the profession window", 1, 1, 1)
+			GameTooltip:Show()
+		end)
+		line.click:SetScript("OnLeave", function() GameTooltip:Hide() end)
 		lines[n] = line
 	end
 	line.title:ClearAllPoints()
@@ -447,6 +505,9 @@ local function AddLine(entry, y)
 		line.count:SetTextColor(LINE_COLOR.r, LINE_COLOR.g, LINE_COLOR.b)
 	end
 	line.icon:SetTexture(IconOf(entry))
+	line.click.recipe = mine and entry.recipe and entry.id or nil
+	line.click.item = mine and entry.kind == "item" and entry.id or nil
+	line.click:SetShown((line.click.recipe or line.click.item) ~= nil)
 	line.icon:Show()
 	line.title:Show()
 	line.count:Show()
@@ -488,7 +549,7 @@ UpdateTracker = function()
 			y = y - HEADER_HEIGHT
 			if not folded[key] then
 				y = y - FROM_HEADER_Y
-				for _, entry in ipairs(shown) do y = AddLine(entry, y) end
+				for _, entry in ipairs(shown) do y = AddLine(entry, y, key == myKey) end
 				y = y + BLOCK_SPACING -- no gap after the last one
 			end
 		end
@@ -498,6 +559,7 @@ UpdateTracker = function()
 		lines[i].title:Hide()
 		lines[i].count:Hide()
 		lines[i].icon:Hide()
+		lines[i].click:Hide()
 	end
 	local height = math.max(collapsed and TOP_HEIGHT or HEADER_HEIGHT, -y)
 	tracker:SetHeight(height)
