@@ -317,7 +317,7 @@ end) end
 profMenu:HookScript("OnEnter", function(self)
 	GameTooltip:SetOwner(self, "ANCHOR_TOP")
 	GameTooltip:AddLine("Profession")
-	GameTooltip:AddLine("My Professions: the recipes of this character. Or one profession: all its recipes AtlasLoot knows (the ones you have not learned faded), also of a profession you do not have.", 1, 1, 1, true)
+	GameTooltip:AddLine("My Professions: the recipes of this character. Or one profession: all its recipes AtlasLoot knows (the ones you have not learned faded; of a profession you have, only with Include Unlearned), also of a profession you do not have.", 1, 1, 1, true)
 	GameTooltip:Show()
 end)
 profMenu:HookScript("OnLeave", function() GameTooltip:Hide() end)
@@ -728,8 +728,14 @@ RefreshList = function()
 		all = {}
 		for _, pair in ipairs(own) do if chosen == "*" or pair[2].prof == chosen then all[#all + 1] = pair end end
 		local atlas = AtlasRecipes() or {}
+		-- the ones not learned of a profession you have: only with "Include Unlearned"
+		local mine = {}
+		if not CraftProfitDB.showLearn then
+			for _, r in pairs(me.recipes) do mine[r.prof] = true end
+			for prof in pairs(me.skill) do mine[prof] = true end
+		end
 		for prof, list in pairs(atlas) do
-			if (chosen == "*" and not profMenu.gathering[prof]) or prof == chosen then
+			if ((chosen == "*" and not profMenu.gathering[prof]) or prof == chosen) and not mine[prof] then
 				for _, r in ipairs(list) do
 					if not me.recipes[r.id] then all[#all + 1] = { r.id, r } end
 				end
